@@ -1,0 +1,314 @@
+"""CLI entrypoint: E -> C -> A -> B -> B3 -> D in a single pass."""
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import cv2
+import numpy as np
+from PIL import Image, ImageFont
+
+from .audio_mux import build_ffmpeg_cmd, compute_schedule
+from .detector import (
+    detect_title_box,
+    match_cues_to_subsegments,
+    parse_dialog_srt,
+    parse_lyric_srt,
+    write_dialog_srt,
+)
+from .layout import layout_segment, verify_layout
+from .logo_clean import clean_logo_dir, detect_logo_box
+from .lyric_erase import count_pink_pixels, erase_frame_lyrics, find_clean_refs
+from .probe import (
+    audio_md5,
+    detect_loops,
+    extract_frames,
+    has_capcut_endcard,
+    probe_media,
+    read_frame,
+    show_progress,
+    split_scenes,
+    split_subsegments,
+)
+from .renderer import (
+    FONT_LYRIC_VI,
+    FONT_LYRIC_ZH,
+    FONT_UI_BOLD,
+    apply_1x1_canvas,
+    apply_lyric_wipe_fade,
+    build_lyric_sprite,
+    render_static_overlay,
+    validate_vn_font,
+)
+
+
+def resolve_inputs(args) -> dict:
+    d = os.path.abspath(args.dir)
+    video = args.video or os.path.join(d, "videodich.mp4")
+    if not os.path.isfile(video):
+        sys.exit(f"Missing input video: {video}")
+    dich = args.dich or (os.path.join(d, "dich.srt") if os.path.isfile(os.path.join(d, "dich.srt")) else None)
+    if not args.skip_a and not dich:
+        sys.exit("Missing required dich.srt (pass --dich <file> or --skip-a to skip dialogue bubbles).")
+    if dich and not os.path.isfile(dich):
+        sys.exit(f"Missing dich.srt: {dich}")
+    if getattr(args, "only_a", False):
+        loinhac, mp3 = None, None
+    else:
+        loinhac = args.loinhac or (os.path.join(d, "loinhac.srt") if os.path.isfile(os.path.join(d, "loinhac.srt")) else None)
+        mp3 = args.mp3 or (os.path.join(d, "nhac.mp3") if os.path.isfile(os.path.join(d, "nhac.mp3")) else None)
+    return {"dir": d, "video": video, "dich": dich, "loinhac": loinhac, "mp3": mp3}
+
+
+def build_output_paths(inp: dict, do_e: bool, do_c: bool, do_a: bool, do_b: bool, do_b3: bool, ratio: str, out_dir: str | None) -> tuple[str, str]:
+    stem = os.path.splitext(os.path.basename(inp["video"]))[0]
+    target_dir = os.path.abspath(out_dir) if out_dir else os.path.dirname(inp["video"])
+    os.makedirs(target_dir, exist_ok=True)
+    tags = []
+    if do_a:
+        tags.append("vietsub")
+    if do_b:
+        tags.append("lyrics")
+    if do_b3:
+        tags.append("nhac")
+    if not do_a and not do_b and do_c:
+        tags.append("xoa_loi")
+    if not do_a and not do_b and not do_c and do_e:
+        tags.append("xoa_logo")
+    if ratio == "1x1":
+        tags.append("1x1")
+    suffix = "_" + "_".join(tags) if tags else "_out"
+    out_mp4 = os.path.join(target_dir, f"{stem}{suffix}.mp4")
+    out_srt = os.path.join(target_dir, f"{stem}_vietsub.srt")
+    # Never overwrite input SRTs
+    for src_srt in (inp["dich"], inp["loinhac"]):
+        if src_srt and os.path.abspath(src_srt) == os.path.abspath(out_srt):
+            out_srt = os.path.join(target_dir, f"{stem}_vietsub_out.srt")
+    return out_mp4, out_srt
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(description="Meme Video Vietsub CLI (E -> C -> A -> B -> B3 -> D)")
+    ap.add_argument("--dir", default=".", help="Workspace directory containing videodich.mp4, dich.srt, etc.")
+    ap.add_argument("--video", default=None)
+    ap.add_argument("--dich", default=None)
+    ap.add_argument("--loinhac", default=None)
+    ap.add_argument("--mp3", default=None)
+    ap.add_argument("--out-dir", default=None)
+    mode_grp = ap.add_mutually_exclusive_group()
+    mode_grp.add_argument("--skip-a", action="store_true", help="Skip Work A when dich.srt is intentionally omitted.")
+    mode_grp.add_argument("--only-a", action="store_true", help="Run only Work A (dialogue bubbles); skip E, C, B, and B3.")
+    ap.add_argument("--ratio", choices=["keep", "1x1"], default="keep")
+    ap.add_argument("--pad", choices=["blur_clean", "blur_full", "black", "crop"], default="blur_clean")
+    ap.add_argument("--blur", choices=["light", "medium", "strong", "very_strong"], default="medium")
+    ap.add_argument("--size-1x1", type=int, default=None, help="Target 1:1 width/height (default: source width).")
+    ap.add_argument("--loop-mode", choices=["extend", "cut"], default="extend")
+    ap.add_argument("--lyric-style", choices=["zh_vi", "vi_only"], default="zh_vi")
+    ap.add_argument("--audio-mode", choices=["replace", "mix"], default="replace")
+    ap.add_argument("--box", nargs=4, type=int, default=None, metavar=("X0", "Y0", "X1", "Y1"), help="Manual logo box for Step E.")
+    ap.add_argument("--preview-only", action="store_true", help="Save sample preview PNGs instead of encoding MP4.")
+    args = ap.parse_args(argv)
+
+    inp = resolve_inputs(args)
+    validate_vn_font(FONT_UI_BOLD, 25)
+    validate_vn_font(FONT_LYRIC_VI, 26)
+
+    meta = probe_media(inp["video"])
+    W, H, fps = meta["width"], meta["height"], meta["fps"]
+    s_scale = H / 720.0
+
+    work = tempfile.mkdtemp(prefix="meme_sub_")
+    try:
+        raw_dir = os.path.join(work, "raw")
+        print(f"[1/5] Tách khung ({meta['nb_frames']}f) & dò cảnh...", flush=True)
+        n_frames = extract_frames(inp["video"], raw_dir)
+        scenes = split_scenes(raw_dir, n_frames)
+        loops = detect_loops(raw_dir, scenes)
+        capcut = has_capcut_endcard(raw_dir, scenes, fps)
+        print(f"      -> {n_frames}f, {len(scenes)} cảnh, capcut={capcut}", flush=True)
+
+        # Step E: Bilibili / static corner overlay
+        src_dir = raw_dir
+        if args.only_a:
+            logo_box, do_e = None, False
+            print("[2/5] Bước E: bỏ qua (--only-a)", flush=True)
+        else:
+            print("[2/5] Bước E: Dò logo góc...", flush=True)
+            logo_box = tuple(args.box) if args.box else detect_logo_box(raw_dir, scenes)
+            do_e = logo_box is not None
+            if do_e:
+                e_dir = os.path.join(work, "clean_e")
+                e_stats = clean_logo_dir(raw_dir, e_dir, scenes, logo_box)
+                src_dir = e_dir
+                print(f"Step E: cleaned box={logo_box}, stats={e_stats}", flush=True)
+            else:
+                print("Step E: không có logo Bilibili", flush=True)
+
+        # Step C: Detect & erase old pink lyrics
+        if args.only_a:
+            has_old_pink, clean_refs = False, {}
+            print("[3/5] Bước C: bỏ qua (--only-a)", flush=True)
+        else:
+            print("[3/5] Bước C: Kiểm tra & xóa lời cũ...", flush=True)
+            has_old_pink = any(count_pink_pixels(read_frame(src_dir, i), s_scale) > 20 for i in range(1, n_frames + 1, max(1, n_frames // 40)))
+            clean_refs = find_clean_refs(src_dir, scenes, s_scale) if has_old_pink else {}
+
+        # Lyrics & schedule (Step B / B3)
+        lyrics = parse_lyric_srt(inp["loinhac"]) if inp["loinhac"] else []
+        do_b = bool(lyrics)
+        do_b3 = bool(inp["mp3"])
+        schedule, target_dur, _ = compute_schedule(n_frames, fps, scenes, capcut, lyrics, inp["mp3"], args.loop_mode)
+        extended = len(schedule) > n_frames
+
+        # Step A: Dialogue bubbles & layout
+        do_a = not args.skip_a
+        seg_layouts, title_info, overlay_cache = [], None, {}
+        frame_to_seg = {}
+        if do_a:
+            print("[4/5] Bước A/B: Khớp thoại & dàn bong bóng...", flush=True)
+            title_cue, dialog_cues = parse_dialog_srt(inp["dich"])
+            subsegments = split_subsegments(src_dir, scenes, H)
+            capcut_frames = (scenes[-1][1] - scenes[-1][0] + 1) if capcut else 0
+            main_n = n_frames - capcut_frames
+            main_dur = main_n / fps
+            # Build extended subsegment schedule aligned with `schedule`
+            ext_subs = []
+            if not extended:
+                ext_subs = [(s, e, s, e, si) for s, e, si in subsegments]
+            else:
+                # Tile main subsegments across extended loop
+                main_subs = [(s, e, si) for s, e, si in subsegments if e <= main_n]
+                pos = 0
+                loop_n = len(schedule) - capcut_frames
+                while pos < loop_n:
+                    for ms, me, si in main_subs:
+                        if pos >= loop_n:
+                            break
+                        span = min(me - ms + 1, loop_n - pos)
+                        ext_subs.append((pos + 1, pos + span, ms, ms + span - 1, si))
+                        pos += span
+                if capcut_frames > 0:
+                    ext_subs.append((loop_n + 1, len(schedule), main_n + 1, n_frames, len(scenes) - 1))
+
+            matched = match_cues_to_subsegments(
+                subsegments, src_dir, H, fps, dialog_cues, main_dur,
+                total_subsegments=ext_subs if extended else None,
+            )
+            title_orig = detect_title_box(src_dir, H, W)
+            from PIL import ImageDraw
+            dummy = Image.new("RGBA", (W, H))
+            ddraw = ImageDraw.Draw(dummy)
+            f_title = ImageFont.truetype(FONT_UI_BOLD, max(14, int(round(25 * s_scale))))
+            from .layout import compute_bubble_box
+            title_box = compute_bubble_box(ddraw, "title", title_orig, title_cue[2], f_title, W, H, s_scale)
+            title_info = (title_box, title_cue[2], f_title)
+            for idx, (s, e, si, items) in enumerate(matched):
+                bbls = layout_segment(ddraw, items, W, H, s_scale)
+                seg_layouts.append((s, e, si, bbls))
+                overlay_cache[idx] = render_static_overlay(W, H, title_box, title_cue[2], f_title, bbls, s_scale)
+                for out_fi in range(s, e + 1):
+                    frame_to_seg[out_fi] = idx
+            verify_layout(title_orig, title_box, seg_layouts, W, H, s_scale)
+
+        lyric_sprites = []
+        if do_b:
+            f_zh = ImageFont.truetype(FONT_LYRIC_ZH, max(12, int(round(22 * s_scale))))
+            f_vi = ImageFont.truetype(FONT_LYRIC_VI, max(14, int(round(26 * s_scale))))
+            lyric_sprites = [
+                (t0, t1, *build_lyric_sprite(W, zh, vi.upper(), f_zh, f_vi, args.lyric_style, s_scale))
+                for t0, t1, zh, vi in lyrics
+            ]
+
+        target_1x1 = args.size_1x1 or W
+        target_1x1 += target_1x1 % 2
+        out_w, out_h = (target_1x1, target_1x1) if args.ratio == "1x1" else (W + (W % 2), H + (H % 2))
+        out_mp4, out_srt = build_output_paths(inp, do_e, has_old_pink, do_a, do_b, do_b3, args.ratio, args.out_dir)
+
+        def render_out_frame(out_i: int) -> tuple[object, object, bool]:
+            orig_i = schedule[out_i - 1]
+            raw = read_frame(src_dir, orig_i)
+            si = next(k for k, (a, b) in enumerate(scenes) if a <= orig_i <= b)
+            clean_bgr, used_c2 = erase_frame_lyrics(raw, clean_refs[si], s_scale, orig_i) if has_old_pink else (raw, False)
+
+            fg_bgr = clean_bgr
+            if do_a or do_b:
+                pil_fg = Image.fromarray(cv2.cvtColor(clean_bgr, cv2.COLOR_BGR2RGB)).convert("RGBA")
+                if do_a and out_i in frame_to_seg:
+                    pil_fg.alpha_composite(overlay_cache[frame_to_seg[out_i]])
+                if do_b:
+                    t = (out_i - 1) / fps
+                    for t0, t1, sp, xmin, xmax in lyric_sprites:
+                        if t0 <= t < t1:
+                            pil_fg.alpha_composite(apply_lyric_wipe_fade(sp, xmin, xmax, W, t, t0, t1), dest=(0, int(round(74 * s_scale))))
+                            break
+                fg_bgr = cv2.cvtColor(np.array(pil_fg.convert("RGB")), cv2.COLOR_RGB2BGR)
+
+            if args.ratio == "1x1":
+                out_fr = apply_1x1_canvas(fg_bgr, clean_bgr, args.pad, args.blur, target_1x1, s_scale)
+            else:
+                out_fr = fg_bgr if (out_w == W and out_h == H) else cv2.resize(fg_bgr, (out_w, out_h))
+            return out_fr, clean_bgr, used_c2
+
+        if args.preview_only:
+            pdir = os.path.join(os.path.dirname(out_mp4), "preview")
+            os.makedirs(pdir, exist_ok=True)
+            samples = sorted(set([1, len(schedule) // 4, len(schedule) // 2, (3 * len(schedule)) // 4, len(schedule)]))
+            for k in samples:
+                fr, _, _ = render_out_frame(k)
+                cv2.imwrite(os.path.join(pdir, f"preview_{k:06d}.png"), fr)
+            print(f"Preview PNGs saved to {pdir}")
+            return
+
+        if do_a:
+            srt_entries = [(0.0, target_dur, title_info[1])]
+            for s, e, _, bbls in seg_layouts:
+                t0, t1 = (s - 1) / fps, e / fps
+                for kind, _, _, txt, _, role in bbls:
+                    if kind == "dialog":
+                        prefix = f"[{role}] " if role else ""
+                        srt_entries.append((t0, t1, prefix + txt.replace("\n", " ")))
+            write_dialog_srt(out_srt, srt_entries)
+
+        cmd = build_ffmpeg_cmd(
+            out_w, out_h, meta["fps_str"], inp["video"], out_mp4,
+            inp["mp3"], args.audio_mode, target_dur, extended, meta["has_audio"],
+        )
+        print(f"[5/5] Render & nén MP4 ({len(schedule)}f)...", flush=True)
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+        pink_after, c2_count = 0, 0
+        for out_i in range(1, len(schedule) + 1):
+            out_fr, clean_bgr, used_c2 = render_out_frame(out_i)
+            c2_count += int(used_c2)
+            if has_old_pink and count_pink_pixels(clean_bgr, s_scale) > 20:
+                pink_after += 1
+            proc.stdin.write(out_fr.tobytes())
+            show_progress("  Encode", out_i, len(schedule))
+        proc.stdin.close()
+        err = proc.stderr.read().decode("utf-8", "replace")
+        if proc.wait() != 0:
+            sys.exit(f"FFmpeg encode failed: {err}")
+
+        out_meta = probe_media(out_mp4)
+        assert out_meta["nb_frames"] == len(schedule), f"Frame count mismatch: {out_meta['nb_frames']} vs {len(schedule)}"
+        if out_meta["has_audio"]:
+            tol = 0.05 if do_b3 else 0.25
+            assert abs(out_meta["duration"] - out_meta["audio_duration"]) <= tol, (
+                f"AV sync drift too large: v={out_meta['duration']:.3f}s a={out_meta['audio_duration']:.3f}s"
+            )
+            if not do_b3 and not extended and meta["has_audio"]:
+                assert audio_md5(inp["video"]) == audio_md5(out_mp4), "Original audio MD5 mismatch!"
+
+        print(f"DONE -> {out_mp4} ({out_meta['width']}x{out_meta['height']}, {out_meta['nb_frames']}f, {out_meta['duration']:.2f}s)")
+        if do_a:
+            print(f"SRT  -> {out_srt}")
+        if has_old_pink:
+            print(f"Step C: pink_after(>20px)={pink_after}, col_fallback_frames={c2_count}")
+        if loops:
+            print(f"Detected scene loops: {loops}")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()

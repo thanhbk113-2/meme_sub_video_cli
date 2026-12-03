@@ -1,0 +1,25 @@
+# Python & pytest
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# CodeGraph local index
+.codegraph/
+
+# Test & CLI output
+_test_out/
+*_vietsub.srt
+
+# Media, archives & screenshots
+*.mp4
+*.mp3
+*.wav
+*.zip
+token-con-lai.png
+
+# OS
+Thumbs.db
+.DS_Store
