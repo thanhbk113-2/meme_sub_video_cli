@@ -3,6 +3,23 @@
 Công cụ CLI chạy 100% trên máy (miễn phí, không dùng API ngoài) để Việt hóa video meme mèo theo luồng một lượt `E → C → A → B → B3 → D`:
 xóa logo Bilibili tĩnh (nếu có) → xóa lời nhạc cũ → chèn bong bóng thoại & nhãn tên → ghép lời nhạc neon → ghép nhạc MP3 (nếu có) → đổi tỷ lệ `1:1`.
 
+### Luồng hoạt động thực tế
+
+```text
+Đầu vào (videodich.mp4, dich.srt, [loinhac.srt], [nhac.mp3])
+  │
+  ├─► [1/5] Tách khung gốc (FFmpeg passthrough) + dò cắt cảnh, lặp cảnh, CapCut endcard
+  ├─► [2/5] Bước E: Tự dò & xóa logo góc tĩnh (bỏ qua nếu --only-a)
+  ├─► [3/5] Bước C: Quét lời hồng cũ & chọn khung tham chiếu sạch từng cảnh (bỏ qua nếu --only-a)
+  ├─► Tính lịch khung B3: giữ nguyên, cắt (--loop-mode cut), hoặc lặp phần chính + giữ endcard (--loop-mode extend)
+  ├─► [4/5] Bước A & B: Khớp dich.srt (trái→phải) + dàn bong bóng không đè + tạo sprite lời neon
+  │
+  └─► [5/5] Render một lượt từng khung:
+        Xóa lời khung (C) → Ghép bong bóng & nhãn (A) → Ghép lời neon wipe+fade (B) → Đệm/cắt 1:1 (D)
+          ├── Nếu --preview-only: lưu tối đa 5 ảnh PNG vào <out_dir>/preview/ rồi dừng
+          └── Mặc định: ghi <stem>_vietsub.srt (nếu chạy A) + pipe sang FFmpeg ghép âm thanh (B3) & hậu kiểm A/V
+```
+
 ---
 
 ## 1. Yêu cầu & Cài đặt
@@ -51,7 +68,7 @@ Khi kẻ thù hát bài "Xin đừng mang tôi đi" trong giờ nhạc
 
 ### Định dạng `loinhac.srt`
 
-Mỗi cue gồm **dòng 1 là chữ Trung**, **dòng 2 là lời Việt** (nếu chỉ có tiếng Việt, dùng kèm `--lyric-style vi_only`):
+Mỗi cue gồm **dòng 1 là chữ Trung**, **dòng 2 là lời Việt** (nếu cue chỉ có 1 dòng tiếng Việt, CLI tự hiểu là lời Việt; thêm `--lyric-style vi_only` để chỉ hiện lời Việt IN HOA):
 
 ```srt
 1
@@ -114,8 +131,9 @@ python -m meme_sub.cli --only-a
 
 ### Đầu ra
 
-- Video: `<tên_video>[_vietsub][_lyrics][_nhac][_1x1].mp4` (hoặc `_xoa_loi` / `_xoa_logo` khi chỉ chạy làm sạch).
-- SRT thoại khớp video cuối: `<tên_video>_vietsub.srt` (không bao giờ ghi đè lên file SRT đầu vào).
+- Video: `<tên_video>[_vietsub][_lyrics][_nhac][_1x1].mp4` (hoặc `_xoa_loi` / `_xoa_logo` khi chỉ chạy làm sạch; `_out` nếu mọi bước làm sạch/chữ/tỷ lệ đều tắt).
+- SRT thoại khớp video cuối (chỉ xuất khi chạy bước A và không bật `--preview-only`): `<tên_video>_vietsub.srt` (tự đổi thành `<tên_video>_vietsub_out.srt` nếu trùng đường dẫn với file đầu vào, không bao giờ ghi đè SRT nguồn).
+- Xem trước (`--preview-only`): lưu tối đa 5 ảnh `preview_XXXXXX.png` vào `<thư_mục_xuất>/preview/` (không tạo SRT hay MP4).
 
 ---
 
@@ -126,12 +144,12 @@ python -m meme_sub.cli --only-a
 | `--dir`                                   | đường dẫn                                  | `.`            | Thư mục chứa file nguồn                 |
 | `--video`, `--dich`, `--loinhac`, `--mp3` | đường dẫn                                  | tự dò          | Chỉ định từng file nguồn riêng          |
 | `--out-dir`                               | đường dẫn                                  | cùng video     | Thư mục lưu file xuất                   |
-| `--skip-a`                                | flag                                       | tắt            | Bỏ qua bước A (không cần `dich.srt`)    |
-| `--only-a`                                | flag                                       | tắt            | Chỉ chạy bước A (bỏ E, C, B, B3)        |
+| `--skip-a`                                | flag                                       | tắt            | Bỏ qua bước A (không cần `dich.srt`; xung đột với `--only-a`) |
+| `--only-a`                                | flag                                       | tắt            | Chỉ chạy bước A (bỏ E, C, `loinhac.srt` và `nhac.mp3`; xung đột với `--skip-a`) |
 | `--ratio`                                 | `keep`, `1x1`                              | `keep`         | Giữ nguyên tỷ lệ hoặc xuất vuông `1:1`  |
 | `--pad`                                   | `blur_clean`, `blur_full`, `black`, `crop` | `blur_clean`   | Kiểu nền `1:1`                          |
 | `--blur`                                  | `light`, `medium`, `strong`, `very_strong` | `medium`       | Mức mờ nền `1:1`                        |
-| `--size-1x1`                              | số nguyên chẵn                             | chiều rộng gốc | Kích thước cạnh vuông `1:1` (vd `1080`) |
+| `--size-1x1`                              | số nguyên (tự làm chẵn)                    | chiều rộng gốc | Kích thước cạnh vuông `1:1` (vd `1080`) |
 | `--loop-mode`                             | `extend`, `cut`                            | `extend`       | Xử lý khi lời nhạc / MP3 dài hơn video  |
 | `--lyric-style`                           | `zh_vi`, `vi_only`                         | `zh_vi`        | Hiện Trung + Việt hoặc chỉ Việt IN HOA  |
 | `--audio-mode`                            | `replace`, `mix`                           | `replace`      | Thay hẳn âm gốc hay trộn (18% âm gốc)   |
@@ -143,6 +161,7 @@ python -m meme_sub.cli --only-a
 ## 5. Lỗi thường gặp
 
 - **`Missing required dich.srt`**: thiếu `dich.srt` trong thư mục; bổ sung file hoặc thêm `--skip-a`.
+- **`Font ... missing Vietnamese glyphs`**: font thiếu dấu tiếng Việt; kiểm tra lại `segoeuib.ttf` và `arialbd.ttf` trong `C:\Windows\Fonts\`.
 - **`[WARN] cv2.xphoto missing`**: máy đang cài `opencv-python` thường thay vì `opencv-contrib-python`; chạy `pip uninstall -y opencv-python && pip install opencv-contrib-python` để dùng `SHIFTMAP` khi xóa logo Bilibili trên nền nhiều chi tiết.
 - **`[WARN] Seg ... white boxes vs SRT cues`**: số câu thoại trong `dich.srt` tại mốc đó khác số hộp chữ trắng dò được trên khung; kiểm tra lại mốc thời gian hoặc thứ tự trái→phải trong `dich.srt`.
 - **Chạy kiểm tra tự động**: `python -m pytest`

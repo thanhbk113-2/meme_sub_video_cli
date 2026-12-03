@@ -8,11 +8,12 @@ Tài liệu kỹ thuật dành cho AI / lập trình viên bảo trì và mở r
 
 ```text
 .
+├── .gitignore                # Bỏ qua __pycache__, .pytest_cache, .codegraph, _test_out, media
 ├── AGENTS.md                 # Tài liệu kỹ thuật bảo trì dự án
 ├── README.md                 # Hướng dẫn sử dụng cho người dùng cuối
 ├── requirements.txt          # opencv-contrib-python, numpy, pillow, pytest
 ├── meme_sub/
-│   ├── __init__.py           # Version package
+│   ├── __init__.py           # Version package (__version__ = "1.0.0")
 │   ├── probe.py              # ffprobe, tách khung (-fps_mode passthrough), cắt cảnh, nội cảnh, vòng lặp, CapCut endcard
 │   ├── logo_clean.py         # Bước E: tự dò logo góc tĩnh đa cảnh + xóa bằng Telea+SHIFTMAP / top-hat+cột
 │   ├── lyric_erase.py        # Bước C: xóa lời hồng cũ (Cách 1 ghép khung sạch + Cách 2 nội suy cột)
@@ -42,9 +43,26 @@ Tài liệu kỹ thuật dành cho AI / lập trình viên bảo trì và mở r
 
 ---
 
-## 3. Pipeline & Thông số Cốt lõi (`E → C → A → B → B3 → D`)
+## 3. Pipeline & Thông số Cốt lõi
 
 Mọi tọa độ chuẩn trong code đo trên `960×720` và nhân theo `s_scale = H / 720.0` (kích thước xuất luôn làm chẵn cho `yuv420p`).
+
+### Luồng gọi hàm thực tế trong `cli.main`
+
+```mermaid
+flowchart TD
+    S0["resolve_inputs + validate_vn_font + probe_media"] --> S1["1/5 probe.py: extract_frames, split_scenes, detect_loops, has_capcut_endcard"]
+    S1 -->|"not --only-a"| S2["2/5 logo_clean.py: detect_logo_box + clean_logo_dir"]
+    S1 -->|"--only-a"| S3_skip["Bỏ qua E & C, giữ raw_dir"]
+    S2 --> S3["3/5 lyric_erase.py: count_pink_pixels -> find_clean_refs"]
+    S3 --> B3_sched["audio_mux.py: parse_lyric_srt + compute_schedule"]
+    S3_skip --> B3_sched
+    B3_sched -->|"not --skip-a"| S4A["4/5 detector.py + layout.py: split_subsegments, match_cues_to_subsegments, layout_segment, verify_layout"]
+    B3_sched -->|"--skip-a"| S4B["renderer.py: build_lyric_sprite"]
+    S4A --> S4B
+    S4B -->|"--preview-only"| Prev["Lưu tối đa 5 PNG vào preview/"]
+    S4B -->|"Encode MP4"| S5["5/5 render_out_frame: erase_frame_lyrics + overlay A + wipe B + 1x1 D -> FFmpeg B3 + post-checks"]
+```
 
 ### `probe.py`
 - `split_scenes`: thu nhỏ `160×90` xám, ngưỡng cắt cảnh `cut_thr = 25.0`.
@@ -52,24 +70,25 @@ Mọi tọa độ chuẩn trong code đo trên `960×720` và nhân theo `s_scal
 - `detect_loops` (`thr = 5.0`) & `has_capcut_endcard` (cảnh cuối `<= 4s`, độ sáng TB `< 35`, không lặp cảnh trước).
 
 ### Bước E (`logo_clean.py`)
-- `detect_logo_box`: tính min của trung vị gradient 50 khung mỗi cảnh (`inter > 12.0`), lọc pixel trung tính sáng (`max-min < 40`, `top-hat 21×21 > 10` ở mọi cảnh để loại chữ tiêu đề vàng và mép bàn/sàn), gom cụm trong 4 góc và yêu cầu mật độ `>= 150` pixel cạnh mới nhận là logo (`None` → in `"không có logo Bilibili"`).
-- `clean_logo_dir`: `grad_thr=12`, `tophat_thr=30`, `smooth_thr=8`; cảnh trơn dùng top-hat + vá cột, cảnh chi tiết dùng hybrid `Telea + SHIFTMAP`; nền động sau logo (`dev[ring].mean() > 4.0`) vá riêng từng khung bằng `Telea r=4`; thêm nhiễu `Gaussian sigma=1.2` theo seed khung.
+- `detect_logo_box`: yêu cầu `>= 2` cảnh; tính min của trung vị gradient tối đa 50 khung mỗi cảnh (`inter > 12.0`), lọc pixel trung tính sáng (`max-min < 40`, `top-hat 21×21 > 10` ở mọi cảnh để loại chữ tiêu đề vàng và mép bàn/sàn), gom cụm trong 4 góc (`30% W × 14% H`) và yêu cầu `>= 150` pixel cạnh (`w >= 25, h >= 10`, pad `max(10, 12*H/720)`) mới nhận là logo (`None` → in `"không có logo Bilibili"`).
+- `clean_logo_dir`: `grad_thr=12.0`, `tophat_thr=30.0`, `smooth_thr=8.0`; cảnh trơn (hoặc chỉ có 1 cảnh khi dùng `--box`) dùng top-hat + vá cột từ mép trên + blur `1.5`, cảnh chi tiết dùng hybrid `Telea + SHIFTMAP` trên crop `[max(0, x0-100):W, 0:min(H, y1+60)]`; nền động sau logo (`dev[ring].mean() > 4.0`) vá riêng từng khung bằng `Telea r=4`; thêm nhiễu `Gaussian sigma=1.2` theo seed khung và feather `_lp(m, 3)`.
 
 ### Bước C (`lyric_erase.py`)
-- Dải lời: `y = 68*s .. 155*s`, giữa khung `28%..72% W`.
-- `find_clean_refs`: chọn khung ít hồng & gradient thấp nhất mỗi cảnh; nếu vẫn còn bóng mờ cross-fade (`pink > 20` hoặc `grad > 4.0`), chạy `col_inpaint_box` làm sạch trước 1 lần lên khung tham chiếu.
-- `erase_frame_lyrics`: mở rộng mặt nạ (`dilate 33*s` + `|frame - ref| > 8.0` trong `34%..66% W`). Khi `err < 2.5` dùng Cách 1 ghép khung sạch feather `sigma=3*s`; khi `err >= 2.5` fallback sang Cách 2 nội suy tuyến tính từng cột (`40% gốc + 60% blur(9*s, 1.5*s)` + nhiễu `1.2`, feather `sigma=5*s`).
+- Dải lời: `y = 68*s .. 155*s`, giữa khung `28%..72% W`. `cli.py` lấy mẫu tối đa ~40 khung (`step = max(1, n_frames // 40)`) kiểm tra `count_pink_pixels > 20` để bật Bước C.
+- `find_clean_refs`: chọn khung ít hồng & gradient thấp nhất mỗi cảnh (`y = 85*s..140*s`, `36%..64% W`); nếu vẫn còn bóng mờ cross-fade (`pink > 20` hoặc `best_score > 4.0`), chạy `col_inpaint_box` làm sạch trước 1 lần lên khung tham chiếu (`36%..64% W`, `y = 84*s..140*s`).
+- `erase_frame_lyrics`: mở rộng mặt nạ (`dilate 33*s` + `|frame - ref| > 8.0` trong `34%..66% W`). Khi `err < 2.5` dùng Cách 1 ghép khung sạch feather `sigma=3*s`; khi `err >= 2.5` fallback sang Cách 2 (`dilate 41*s`) nội suy tuyến tính từng cột (`40% gốc + 60% blur(9*s, 1.5*s)` + nhiễu `1.2`, feather `sigma=5*s`).
 
 ### Bước A (`detector.py` + `layout.py`)
-- `cli.py` yêu cầu bắt buộc `dich.srt` trừ khi truyền `--skip-a` (hoặc truyền `--only-a` để chỉ chạy Bước `A` + tùy chọn `D`, bỏ qua `E/C/B/B3`; hai cờ này loại trừ nhau). Đầu ra `<stem>_vietsub.srt` không bao giờ ghi đè `dich.srt` / `loinhac.srt`.
-- `detector._extract_boxes`: chỉ giữ pixel trắng (`R,G,B > 220`) hoặc vàng (`R>175, G>140, B<95`) nằm sát viền đen (`B,G,R < 55` trong `9*s`) và ổn định `> 75%` khung trong sub-segment; sắp xếp trái→phải (`(cx, cy)`).
-- `match_cues_to_subsegments`: khớp cue theo `overlap / dur > 0.5`; nếu video kéo dài vượt quá `dich.srt`, tự lặp lại cue vòng 1 theo `(t % main_dur)` kèm `[WARN]`. Lưu `role_by_x` để giữ nhãn vàng ở các đoạn hát không thoại (như cảnh chỉ có nhân vật hát).
+- `cli.py` yêu cầu bắt buộc `dich.srt` trừ khi truyền `--skip-a` (hoặc truyền `--only-a` để chỉ chạy Bước `A` + tùy chọn `D`, bỏ qua `E/C/loinhac.srt/nhac.mp3`; hai cờ này loại trừ nhau). Đầu ra `<stem>_vietsub.srt` không bao giờ ghi đè `dich.srt` / `loinhac.srt` (trùng path tự đổi thành `<stem>_vietsub_out.srt`).
+- `detector._split_srt_blocks`: chịu được SRT thiếu dòng trống giữa các cue; `parse_dialog_srt` & `parse_lyric_srt` đọc `utf-8-sig`.
+- `detector._extract_boxes`: chỉ giữ pixel trắng (`R,G,B > 220`) hoặc vàng (`R>175, G>140, B<95`) nằm sát viền đen (`B,G,R < 55` trong `9*s`) và ổn định `> 75%` khung trong sub-segment (thoại trong `y = 180*s..575*s`, nhãn trong `y = 500*s..715*s`, tiêu đề trong `y = 0..95*s`); sắp xếp trái→phải (`(cx, cy)`).
+- `match_cues_to_subsegments`: khớp cue theo `overlap / dur > 0.5`; nếu video kéo dài vượt quá `dich.srt`, tự lặp lại cue vòng 1 theo `(t % main_dur)` kèm `[WARN]`. Lưu `role_by_x` (ngưỡng `<= 120*s`) để giữ nhãn vàng ở các đoạn hát không thoại (như cảnh chỉ có nhân vật hát).
 - `layout.layout_segment` + `verify_layout`: wrap tối đa 3 dòng, tự thử `22 → 20 → 19pt` nếu chạm nhau; assert biên `>= 6*s` quanh hộp gốc, nằm trong lề `8*s`, `by0 >= 165*s`, không đè nhau.
 
 ### Bước B, B3 & D (`renderer.py` + `audio_mux.py`)
-- **Lời neon (B)**: `simhei` `22*s` + `arialbd` `26*s` (hỗ trợ `zh_vi` / `vi_only`), fade `0.14s` + wipe mềm trái→phải ở `y = 74*s`.
-- **Lịch lặp & MP3 (B3)**: cảnh báo nếu `|dur_mp3 - srt_end| > 1.0s`; `extend` lặp `main_n` khung đầu rồi gắn CapCut endcard về cuối; ghép MP3 với `aac 192k`, `apad=pad_dur=0.1`, `afade=t=out:d=0.5`, hoặc `amix` 18% âm gốc (`mix`).
-- **Tỷ lệ `1:1` (D)**: `blur_clean` cắt/lật dải sạch `src[0:74*s]` đè lên vùng tiêu đề vàng gốc trước khi scale-to-cover và `GaussianBlur(sigma * S / 960)`. 4 mức mờ: `light (15, -0.04)`, `medium (30, -0.08)`, `strong (50, -0.10)`, `very_strong (80, -0.12)`.
+- **Lịch lặp & MP3 (B3 — tính trước Bước A trong `cli.py`)**: `compute_schedule` cảnh báo nếu `|dur_mp3 - srt_end| > 1.0s`; `extend` lặp `main_n` khung đầu (`(t % main_n) + 1`) rồi gắn CapCut endcard về cuối (khi `extended=True`, `cli.py` cũng nhân bản `subsegments` tương ứng thành `ext_subs` trước khi khớp cue); `build_ffmpeg_cmd` ghép MP3 với `aac 192k`, `apad=pad_dur=0.1`, `afade=t=out:d=0.5`, hoặc `amix` 18% âm gốc (`mix`), hoặc `-stream_loop -1` cho âm gốc khi kéo dài không có MP3.
+- **Lời neon (B)**: `simhei` `22*s` + `arialbd` `26*s` (hỗ trợ `zh_vi` / `vi_only`, pre-render bằng `build_lyric_sprite`), fade `0.14s` + wipe mềm trái→phải (`apply_lyric_wipe_fade`) ở `y = 74*s`.
+- **Tỷ lệ `1:1` (D)**: `apply_1x1_canvas` làm chẵn kích thước đích `S`; `blur_clean` cắt/lật dải sạch `src[0:74*s]` đè lên vùng tiêu đề vàng gốc trước khi scale-to-cover và `GaussianBlur(sigma * S / 960)`. 4 mức mờ: `light (15, -0.04)`, `medium (30, -0.08)`, `strong (50, -0.10)`, `very_strong (80, -0.12)`.
 
 ---
 
