@@ -29,9 +29,13 @@ def test_build_cli_args_validation():
         build_cli_args({"box": "1 2 3"})
     with pytest.raises(ValueError):
         build_cli_args({"lyric_box": "1 2"})
-    assert build_cli_args({"box": "10, 20, 100, 50", "lyric_box": "340 95 620 155"}) == [
-        "--box", "10", "20", "100", "50", "--lyric-box", "340", "95", "620", "155"
+    assert build_cli_args({"box": "10, 20, 100, 50", "lyric_box": "340 95 620 155", "labels": "Bạn thân, Bạn"}) == [
+        "--labels", "Bạn thân, Bạn", "--box", "10", "20", "100", "50", "--lyric-box", "340", "95", "620", "155"
     ]
+    assert build_cli_args({"mode": "skip_a", "labels": "Bạn thân"}) == ["--skip-a"]
+    assert build_cli_args({"audio_filter": "sweet"}) == ["--audio-filter", "sweet"]
+    with pytest.raises(ValueError):
+        build_cli_args({"audio_filter": "robot"})
 
 
 def test_web_server_static_scan_and_media(tmp_path):

@@ -66,7 +66,7 @@ def parse_dialog_srt(path: str) -> tuple[tuple[float, float, str], list[tuple[fl
     title_cue = cues[0]
     dialogs = []
     for t0, t1, body in cues[1:]:
-        m = re.match(r"^\[([^\]]+)\]\s*(.+)$", body)
+        m = re.match(r"^\[([^\]]+)\]\s*(.*)$", body)
         if m:
             dialogs.append((t0, t1, m.group(1).strip(), m.group(2).strip()))
         else:
@@ -119,6 +119,10 @@ def _extract_boxes(
         ys, xs = np.where(stable[y:y + h, x:x + w])
         if len(ys) < min_px:
             continue
+        tw = max(1, int(xs.max() - xs.min()) + 1)
+        th = max(1, int(ys.max() - ys.min()) + 1)
+        if (not allow_red) and (len(ys) / (tw * th)) < (0.14 if is_yellow else 0.11):
+            continue
         x0 = max(0, int(x + xs.min()) - pad)
         y0 = max(0, int(y + ys.min()) - pad) + ymin
         x1 = min(W - 1, int(x + xs.max()) + pad)
@@ -147,7 +151,10 @@ def detect_subsegment_boxes(frames_dir: str, s: int, e: int, H: int) -> tuple[li
     ids = np.linspace(min(e, s + 2), max(s, e - 2), min(7, e - s + 1)).astype(int)
     imgs = [read_frame(frames_dir, int(i)) for i in ids]
     dialogs = _extract_boxes(imgs, int(180 * s_scale), int(575 * s_scale), is_yellow=False, s_scale=s_scale)
-    labels = _extract_boxes(imgs, int(500 * s_scale), int(715 * s_scale), is_yellow=True, s_scale=s_scale)
+    labels = [
+        lb for lb in _extract_boxes(imgs, int(160 * s_scale), int(715 * s_scale), is_yellow=True, s_scale=s_scale)
+        if not any(lb[0] < wb[2] and lb[2] > wb[0] and lb[1] < wb[3] and lb[3] > wb[1] for wb in dialogs)
+    ]
     return dialogs, labels
 
 
@@ -159,10 +166,11 @@ def match_cues_to_subsegments(
     dialog_cues: list[tuple[float, float, str | None, str]],
     main_dur: float,
     total_subsegments: list[tuple[int, int, int]] | None = None,
+    extra_labels: list[str] | None = None,
 ) -> list[tuple[int, int, int, list[tuple[str, tuple[int, int, int, int], str, str | None]]]]:
     """
     Match `dich.srt` cues to detected white/yellow boxes per sub-segment (left->right).
-    Supports extended loops: uses exact time cues first, or wraps `(t % main_dur)` with warning.
+    Supports label-only `[Role]` cues, `--labels`, and 2D role tracking across stacked characters.
     """
     base_cache = {}
     for s, e, si in subsegments:
@@ -170,7 +178,7 @@ def match_cues_to_subsegments(
 
     work_subs = total_subsegments if total_subsegments is not None else [(s, e, s, e, si) for s, e, si in subsegments]
     warned_loop_wrap = False
-    role_by_x: list[tuple[float, str]] = []
+    role_by_pos: list[tuple[float, float, str]] = []
     matched_segs = []
     for s, e, orig_s, orig_e, si in work_subs:
         t0, t1 = (s - 1) / fps, e / fps
@@ -189,13 +197,21 @@ def match_cues_to_subsegments(
                 print("[WARN] dich.srt ends before extended video; repeating round-1 cues on loops.")
                 warned_loop_wrap = True
 
-        w_boxes, y_boxes = base_cache[(orig_s, orig_e)]
-        if len(w_boxes) != len(cues_here) and (w_boxes or cues_here):
-            print(f"[WARN] Seg {s}-{e} ({t0:.2f}s..{t1:.2f}s): {len(w_boxes)} white boxes vs {len(cues_here)} SRT cues.")
+        pair = base_cache.get((orig_s, orig_e))
+        if pair is None:
+            pair = next((v for (bs, be), v in base_cache.items() if bs <= orig_s and orig_e <= be), None)
+            if pair is None:
+                pair = detect_subsegment_boxes(frames_dir, orig_s, orig_e, H)
+            base_cache[(orig_s, orig_e)] = pair
+        w_boxes, y_boxes = pair
+        speech_cues = [c for c in cues_here if c[3]]
+        label_cues = [c for c in cues_here if not c[3] and c[2]]
+        if len(w_boxes) != len(speech_cues) and (w_boxes or speech_cues):
+            print(f"[WARN] Seg {s}-{e} ({t0:.2f}s..{t1:.2f}s): {len(w_boxes)} white boxes vs {len(speech_cues)} SRT cues.")
 
         items = []
         used_labels = set()
-        for box, (_, _, role, text) in zip(w_boxes, cues_here):
+        for box, (_, _, role, text) in zip(w_boxes, speech_cues):
             items.append(("dialog", box, text, role))
             if role and y_boxes:
                 dx = (box[0] + box[2]) / 2.0
@@ -212,13 +228,29 @@ def match_cues_to_subsegments(
                     used_labels.add(best_i)
                     lb = y_boxes[best_i]
                     items.append(("label", lb, role, None))
-                    role_by_x.append(((lb[0] + lb[2]) / 2.0, role))
-        # Carry forward known role for silent frames (e.g., singing without dialogue)
-        for li, lb in enumerate(y_boxes):
-            if li not in used_labels and role_by_x:
-                lx = (lb[0] + lb[2]) / 2.0
-                cx, r_name = min(role_by_x, key=lambda p: abs(p[0] - lx))
-                if abs(cx - lx) <= 120 * (H / 720.0):
-                    items.append(("label", lb, r_name, None))
+                    role_by_pos.append(((lb[0] + lb[2]) / 2.0, (lb[1] + lb[3]) / 2.0, role))
+
+        unused = [(li, y_boxes[li]) for li in range(len(y_boxes)) if li not in used_labels]
+        for (li, lb), (_, _, role, _) in zip(unused, label_cues):
+            used_labels.add(li)
+            items.append(("label", lb, role, None))
+            role_by_pos.append(((lb[0] + lb[2]) / 2.0, (lb[1] + lb[3]) / 2.0, role))
+
+        still_unused = [(li, y_boxes[li]) for li in range(len(y_boxes)) if li not in used_labels]
+        extra_idx = 0
+        for li, lb in still_unused:
+            lx, ly = (lb[0] + lb[2]) / 2.0, (lb[1] + lb[3]) / 2.0
+            matched_prev = None
+            if role_by_pos:
+                cx, cy, r_name = min(role_by_pos, key=lambda p: abs(p[0] - lx) + abs(p[1] - ly))
+                if abs(cx - lx) + abs(cy - ly) <= 120 * (H / 720.0):
+                    matched_prev = r_name
+            if matched_prev:
+                items.append(("label", lb, matched_prev, None))
+            elif extra_labels and extra_idx < len(extra_labels):
+                r_name = extra_labels[extra_idx]
+                extra_idx += 1
+                items.append(("label", lb, r_name, None))
+                role_by_pos.append((lx, ly, r_name))
         matched_segs.append((s, e, si, items))
     return matched_segs

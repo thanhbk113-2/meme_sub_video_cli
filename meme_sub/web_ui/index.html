@@ -154,6 +154,14 @@
           </label>
         </div>
 
+        <label class="field">
+          <span>Bộ lọc âm thanh (<code>--audio-filter</code>)</span>
+          <select id="audio_filter">
+            <option value="none" selected>none (Giữ nguyên âm thanh)</option>
+            <option value="sweet">sweet (Êm, ngọt tự nhiên, giảm khô gắt)</option>
+          </select>
+        </label>
+
         <details class="advanced">
           <summary>Nâng cao (<code>--size-1x1</code>, <code>--loop-mode</code>, <code>--lyric-style</code>, <code>--audio-mode</code>, <code>--box</code>)</summary>
           <div class="row-2 adv-grid">
@@ -188,6 +196,10 @@
             <input type="text" id="box" placeholder="Ví dụ: 12 10 180 60">
           </label>
         </details>
+        <label class="field" id="wrap-labels">
+          <span>Nhãn nhân vật không nói (<code>--labels</code>, trái→phải)</span>
+          <input type="text" id="labels" placeholder="Ví dụ: Bạn thân, Bạn (hoặc ghi [Bạn thân] trong dich.srt)">
+        </label>
       </section>
     </form>
 

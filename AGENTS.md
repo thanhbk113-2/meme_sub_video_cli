@@ -18,15 +18,15 @@ Tài liệu kỹ thuật dành cho AI / lập trình viên bảo trì và mở r
 │   ├── logo_clean.py         # Bước E: tự dò logo góc tĩnh đa cảnh + xóa bằng Telea+SHIFTMAP / top-hat+cột
 │   ├── lyric_erase.py        # Bước C: xóa lời cũ (hồng / trắng+glow xanh) bằng khung sạch hoặc INPAINT_TELEA
 │   ├── detector.py           # Bước A0/A1: parser SRT, dò chữ viền đen (tiêu đề vàng+đỏ), khớp cue dich.srt trái→phải
-│   ├── layout.py             # Wrap tối đa 3 dòng, thu chữ 22→19pt chống đè, assert biên >=6px & lề 8px
+│   ├── layout.py             # Wrap tối đa 3 dòng, thu chữ 22→18pt + nhích tách dọc chống đè, assert biên an toàn
 │   ├── renderer.py           # Vẽ bong bóng (A), lời neon wipe+fade (B), nền 1:1 sạch/full/black/crop (D)
-│   ├── audio_mux.py          # Bước B3: tính lịch khung lặp (extend/cut), dựng lệnh FFmpeg copy/aac/amix
+│   ├── audio_mux.py          # Bước B3: tính lịch khung lặp (extend/cut), dựng FFmpeg copy/aac/amix & bộ lọc AUDIO_FILTERS
 │   ├── cli.py                # Entrypoint CLI, kiểm tra đầu vào, pipe rawvideo (bgr24) một lượt sang FFmpeg
 │   ├── web.py                # Web server local stdlib (ThreadingHTTPServer) điều khiển CLI & stream media Range 206
 │   └── web_ui/               # Giao diện HTML/CSS/JS thuần (index.html, style.css, app.js) + kéo thả 4 góc trên video
 └── tests/
-    ├── test_meme_sub.py      # Unit tests pytest (SRT, font VN, layout, bước C, bước D, bước E, tiêu đề đỏ, skip-mp3)
-    └── test_web.py           # Unit tests web.py (build_cli_args 6 preset/validation, static/scan/frame/file Range 206)
+    ├── test_meme_sub.py      # Unit tests pytest (SRT, font VN, layout, bước C/D/E, nhãn không thoại, sweet filter)
+    └── test_web.py           # Unit tests web.py (build_cli_args presets/validation, static/scan/frame/file Range 206)
 ```
 
 ---
@@ -84,20 +84,21 @@ flowchart TD
 
 ### Bước A (`detector.py` + `layout.py`)
 - `cli.py` yêu cầu bắt buộc `dich.srt` trừ khi truyền `--skip-a` (hoặc truyền `--only-a` để chỉ chạy Bước `A` + tùy chọn `D`, bỏ qua `E/C/loinhac.srt/nhac.mp3`; hai cờ này loại trừ nhau). Cờ `--skip-mp3` bỏ qua riêng `nhac.mp3`/`--mp3` nhưng giữ `loinhac.srt`. Đầu ra `<stem>_vietsub.srt` không bao giờ ghi đè `dich.srt` / `loinhac.srt` (trùng path tự đổi thành `<stem>_vietsub_out.srt`).
-- `detector._split_srt_blocks`: chịu được SRT thiếu dòng trống giữa các cue; `parse_dialog_srt` & `parse_lyric_srt` đọc `utf-8-sig`.
-- `detector._extract_boxes`: chỉ giữ pixel trắng (`R,G,B > 220`) hoặc vàng (`R>175, G>140, B<95`) — riêng `detect_title_box` bật `allow_red=True` trên dải `y = 0..105*s` để bắt thêm chữ đỏ (`R>165, G<95, B<95`) — nằm sát viền đen (`B,G,R < 55` trong `9*s`) và ổn định `> 75%` khung trong sub-segment (thoại trong `y = 180*s..575*s`, nhãn trong `y = 500*s..715*s`); sắp xếp trái→phải (`(cx, cy)`).
-- `match_cues_to_subsegments`: khớp cue theo `overlap / dur > 0.5`; nếu video kéo dài vượt quá `dich.srt`, tự lặp lại cue vòng 1 theo `(t % main_dur)` kèm `[WARN]`. Lưu `role_by_x` (ngưỡng `<= 120*s`) để giữ nhãn vàng ở các đoạn hát không thoại (như cảnh chỉ có nhân vật hát).
-- `layout.layout_segment` + `verify_layout`: wrap tối đa 3 dòng, tự thử `22 → 20 → 19pt` nếu chạm nhau; assert biên `>= 6*s` quanh hộp gốc, nằm trong lề `8*s`, `by0 >= 165*s`, không đè nhau.
+- `detector._split_srt_blocks`: chịu được SRT thiếu dòng trống giữa các cue; `parse_dialog_srt` & `parse_lyric_srt` đọc `utf-8-sig`, đồng thời `parse_dialog_srt` nhận cả cue chỉ ghi `[Role]` (`text == ""`) cho nhân vật không nói.
+- `detector._extract_boxes` & `detect_subsegment_boxes`: giữ pixel trắng (`R,G,B > 220`) hoặc vàng (`R>175, G>140, B<95`) — riêng `detect_title_box` bật `allow_red=True` trên `y = 0..105*s` để bắt thêm chữ đỏ (`R>165, G<95, B<95`) — nằm sát viền đen (`B,G,R < 55` trong `9*s`) và ổn định `> 75%` khung. Lọc chi tiết thưa theo mật độ khung chặt (`fill < 0.11` với thoại trắng, `< 0.14` với nhãn vàng trừ `allow_red`) để bỏ mặt mèo/chân micro/tua mũ; quét thoại `y = 180*s..575*s`, nhãn vàng toàn vùng `y = 160*s..715*s` và loại các nhãn vàng giao cắt hộp thoại trắng; sắp xếp trái→phải (`(cx, cy)`).
+- `match_cues_to_subsegments`: tách `speech_cues` (`text != ""`) khỏi `label_cues` (`text == ""`); fallback tìm subsegment cha (`bs <= orig_s and orig_e <= be`) khi đuôi vòng lặp bị cắt ngắn; khớp `speech_cues` theo `overlap / dur > 0.5` (tự lặp vòng 1 nếu vượt `main_dur`); khớp nhãn vàng dư theo `label_cues` hoặc `--labels` (`extra_labels`) và lưu `role_by_pos` 2D `(cx, cy)` (ngưỡng Manhattan `<= 120*s`).
+- `layout.layout_segment` + `verify_layout`: wrap tối đa 3 dòng, tự thử `22 → 20 → 19 → 18pt` đồng bộ cho thoại + nhãn và `_nudge_vertical_overlaps` nhích tách dọc khi nhãn sát thoại; `_assert_box_bounds` & `compute_bubble_box` co biên an toàn quanh `orig` khi hộp gốc sát mép khung, `by0 >= 165*s`, không đè nhau.
+- `cli.py` `--preview-only`: ghi PNG bằng `cv2.imencode(".png", fr)[1].tofile(...)` (tránh lỗi `cv2.imwrite` trên đường dẫn Unicode Windows).
 
 ### Bước B, B3 & D (`renderer.py` + `audio_mux.py`)
-- **Lịch lặp & MP3 (B3 — tính trước Bước A trong `cli.py`)**: `compute_schedule` cảnh báo nếu `|dur_mp3 - srt_end| > 1.0s`; `extend` lặp `main_n` khung đầu (`(t % main_n) + 1`) rồi gắn CapCut endcard về cuối (khi `extended=True`, `cli.py` cũng nhân bản `subsegments` tương ứng thành `ext_subs` trước khi khớp cue); `build_ffmpeg_cmd` ghép MP3 với `aac 192k`, `apad=pad_dur=0.1`, `afade=t=out:d=0.5`, hoặc `amix` 18% âm gốc (`mix`), hoặc `-stream_loop -1` cho âm gốc khi kéo dài không có MP3.
+- **Lịch lặp & MP3 (B3 — tính trước Bước A trong `cli.py`)**: `compute_schedule` cảnh báo nếu `|dur_mp3 - srt_end| > 1.0s`; `extend` lặp `main_n` khung đầu (`(t % main_n) + 1`) rồi gắn CapCut endcard về cuối (khi `extended=True`, `cli.py` cũng nhân bản `subsegments` tương ứng thành `ext_subs` trước khi khớp cue); `build_ffmpeg_cmd` ghép MP3 với `aac 192k`, `apad=pad_dur=0.1`, `afade=t=out:d=0.5`, hoặc `amix` 18% âm gốc (`mix`), hoặc `-stream_loop -1` cho âm gốc khi kéo dài không có MP3, và chèn chuỗi bộ lọc `AUDIO_FILTERS` (`--audio-filter sweet`: highpass 80Hz, warm EQ 220Hz/2.8kHz, treble/lowpass 15kHz, compressor 2.2:1) trước `afade` (tắt kiểm tra MD5 âm gốc khi bật filter).
 - **Lời neon (B)**: `simhei` `22*s` + `arialbd` `26*s` (hỗ trợ `zh_vi` / `vi_only`, pre-render bằng `build_lyric_sprite`), fade `0.14s` + wipe mềm trái→phải (`apply_lyric_wipe_fade`) đặt tại `lyric_y = max(74*s, title_info[0][3] + 3*s)` khi bật Bước A để không bị hộp tiêu đề vàng đè lên dòng chữ Trung.
 - **Tỷ lệ `1:1` (D)**: `apply_1x1_canvas` làm chẵn kích thước đích `S`; `blur_clean` cắt/lật dải sạch `src[0:74*s]` đè lên vùng tiêu đề vàng gốc trước khi scale-to-cover và `GaussianBlur(sigma * S / 960)`. 4 mức mờ: `light (15, -0.04)`, `medium (30, -0.08)`, `strong (50, -0.10)`, `very_strong (80, -0.12)`.
 
 ### Web UI local (`web.py` + `web_ui/`)
 - `create_server` (`ThreadingHTTPServer`, mặc định `127.0.0.1:8765`, static `Cache-Control: no-store`): chỉ định `--dir`, `--host`, `--port`, `--no-open`.
 - API: `/api/scan` liệt kê `.mp4/.srt/.mp3`; `/api/pick` mở hộp thoại `tkinter.filedialog` trong subprocess riêng để tránh lỗi luồng Tcl; `/api/run` chạy `python -u -m meme_sub.cli` với `PYTHONUTF8=1` (chặn chạy song song 2 job bằng HTTP `409`); `/api/status` & `/api/stop` theo dõi/dừng log realtime; `/api/file` phát `.mp4/.png/.jpg/.srt/.mp3` (`ALLOWED_MEDIA_EXTS`) hỗ trợ `Range 206` qua `path` hoặc `dir`+`video`; `/api/frame` giải mã khung PNG; `/api/open-dir` mở Explorer tại thư mục/file xuất.
-- `web_ui/` (`index.html`, `style.css`, `app.js`): 6 nút preset, tích `--skip-mp3`, trình phát `<video>` chạy/tua dưới khung kéo 4 góc `#drag-box` để chỉnh `--lyric-box` / `--box`, xem preview PNG và MP4 kết quả.
+- `web_ui/` (`index.html`, `style.css`, `app.js`): 6 nút preset, tích `--skip-mp3`, chọn `--audio-filter`, ô `--labels`, trình phát `<video>` chạy/tua dưới khung kéo 4 góc `#drag-box` để chỉnh `--lyric-box` / `--box`, xem preview PNG và MP4 kết quả.
 
 ---
 

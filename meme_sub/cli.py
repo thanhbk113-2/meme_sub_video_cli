@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageFont
 
-from .audio_mux import build_ffmpeg_cmd, compute_schedule
+from .audio_mux import AUDIO_FILTERS, build_ffmpeg_cmd, compute_schedule
 from .detector import (
     detect_title_box,
     match_cues_to_subsegments,
@@ -63,7 +63,17 @@ def resolve_inputs(args) -> dict:
     return {"dir": d, "video": video, "dich": dich, "loinhac": loinhac, "mp3": mp3}
 
 
-def build_output_paths(inp: dict, do_e: bool, do_c: bool, do_a: bool, do_b: bool, do_b3: bool, ratio: str, out_dir: str | None) -> tuple[str, str]:
+def build_output_paths(
+    inp: dict,
+    do_e: bool,
+    do_c: bool,
+    do_a: bool,
+    do_b: bool,
+    do_b3: bool,
+    ratio: str,
+    out_dir: str | None,
+    audio_filter: str = "none",
+) -> tuple[str, str]:
     stem = os.path.splitext(os.path.basename(inp["video"]))[0]
     target_dir = os.path.abspath(out_dir) if out_dir else os.path.dirname(inp["video"])
     os.makedirs(target_dir, exist_ok=True)
@@ -78,6 +88,8 @@ def build_output_paths(inp: dict, do_e: bool, do_c: bool, do_a: bool, do_b: bool
         tags.append("xoa_loi")
     if not do_a and not do_b and not do_c and do_e:
         tags.append("xoa_logo")
+    if audio_filter != "none":
+        tags.append(audio_filter)
     if ratio == "1x1":
         tags.append("1x1")
     suffix = "_" + "_".join(tags) if tags else "_out"
@@ -109,8 +121,10 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--loop-mode", choices=["extend", "cut"], default="extend")
     ap.add_argument("--lyric-style", choices=["zh_vi", "vi_only"], default="zh_vi")
     ap.add_argument("--audio-mode", choices=["replace", "mix"], default="replace")
+    ap.add_argument("--audio-filter", choices=list(AUDIO_FILTERS), default="none", help="Exported audio tone filter (e.g. sweet).")
     ap.add_argument("--box", nargs=4, type=int, default=None, metavar=("X0", "Y0", "X1", "Y1"), help="Manual logo box for Step E.")
     ap.add_argument("--lyric-box", nargs=4, type=int, default=None, metavar=("X0", "Y0", "X1", "Y1"), help="Manual lyric erase box for Step C.")
+    ap.add_argument("--labels", default=None, help="Comma-separated labels for leftover yellow name tags left->right.")
     ap.add_argument("--preview-only", action="store_true", help="Save sample preview PNGs instead of encoding MP4.")
     args = ap.parse_args(argv)
 
@@ -196,9 +210,11 @@ def main(argv: list[str] | None = None) -> None:
                 if capcut_frames > 0:
                     ext_subs.append((loop_n + 1, len(schedule), main_n + 1, n_frames, len(scenes) - 1))
 
+            extra_labels = [x.strip() for x in args.labels.split(",") if x.strip()] if args.labels else None
             matched = match_cues_to_subsegments(
                 subsegments, src_dir, H, fps, dialog_cues, main_dur,
                 total_subsegments=ext_subs if extended else None,
+                extra_labels=extra_labels,
             )
             title_orig = detect_title_box(src_dir, H, W)
             from PIL import ImageDraw
@@ -228,7 +244,9 @@ def main(argv: list[str] | None = None) -> None:
         target_1x1 = args.size_1x1 or W
         target_1x1 += target_1x1 % 2
         out_w, out_h = (target_1x1, target_1x1) if args.ratio == "1x1" else (W + (W % 2), H + (H % 2))
-        out_mp4, out_srt = build_output_paths(inp, do_e, has_old_pink, do_a, do_b, do_b3, args.ratio, args.out_dir)
+        out_mp4, out_srt = build_output_paths(
+            inp, do_e, has_old_pink, do_a, do_b, do_b3, args.ratio, args.out_dir, args.audio_filter
+        )
 
         lyric_y = max(int(round(74 * s_scale)), (title_info[0][3] + int(round(3 * s_scale))) if (do_a and title_info) else 0)
         def render_out_frame(out_i: int) -> tuple[object, object, bool]:
@@ -262,7 +280,10 @@ def main(argv: list[str] | None = None) -> None:
             samples = sorted(set([1, len(schedule) // 4, len(schedule) // 2, (3 * len(schedule)) // 4, len(schedule)]))
             for k in samples:
                 fr, _, _ = render_out_frame(k)
-                cv2.imwrite(os.path.join(pdir, f"preview_{k:06d}.png"), fr)
+                ok, buf = cv2.imencode(".png", fr)
+                if not ok:
+                    raise RuntimeError(f"Failed to encode preview frame {k}")
+                buf.tofile(os.path.join(pdir, f"preview_{k:06d}.png"))
             print(f"Preview PNGs saved to {pdir}")
             return
 
@@ -279,6 +300,7 @@ def main(argv: list[str] | None = None) -> None:
         cmd = build_ffmpeg_cmd(
             out_w, out_h, meta["fps_str"], inp["video"], out_mp4,
             inp["mp3"], args.audio_mode, target_dur, extended, meta["has_audio"],
+            audio_filter=args.audio_filter,
         )
         print(f"[5/5] Render & nén MP4 ({len(schedule)}f)...", flush=True)
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -302,7 +324,7 @@ def main(argv: list[str] | None = None) -> None:
             assert abs(out_meta["duration"] - out_meta["audio_duration"]) <= tol, (
                 f"AV sync drift too large: v={out_meta['duration']:.3f}s a={out_meta['audio_duration']:.3f}s"
             )
-            if not do_b3 and not extended and meta["has_audio"]:
+            if not do_b3 and not extended and args.audio_filter == "none" and meta["has_audio"]:
                 assert audio_md5(inp["video"]) == audio_md5(out_mp4), "Original audio MD5 mismatch!"
 
         print(f"DONE -> {out_mp4} ({out_meta['width']}x{out_meta['height']}, {out_meta['nb_frames']}f, {out_meta['duration']:.2f}s)")

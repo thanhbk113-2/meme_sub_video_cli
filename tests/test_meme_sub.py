@@ -61,6 +61,7 @@ def test_layout_containment_and_no_overlap():
         ("dialog", (498, 280, 768, 332), "Hình như cậu nhóc kia đang nhập vai sâu lắm", "GV âm nhạc"),
         ("label", (275, 602, 376, 642), "Chủ nhiệm", None),
         ("label", (542, 603, 678, 643), "GV âm nhạc", None),
+        ("label", (161, 679, 221, 711), "Giám khảo", None),
     ]
     built = layout_segment(draw, items, W, H, s)
     verify_layout(title_orig, title_box, [(1, 60, 0, built)], W, H, s)
@@ -189,3 +190,107 @@ def test_detect_title_box_includes_red_suffix_and_erases_blue_glow(tmp_path):
     assert count_lyric_pixels(im, 1.0, lbox) > 50
     erased, _ = erase_frame_lyrics(im, clean, 1.0, frame_idx=1, lyric_box=lbox)
     assert count_lyric_pixels(erased, 1.0, lbox) == 0
+
+
+def test_extended_truncated_subsegment_and_sparse_white_blob_filter(tmp_path):
+    import cv2
+    from meme_sub.detector import _extract_boxes, match_cues_to_subsegments
+
+    fdir = tmp_path / "fr2"
+    fdir.mkdir()
+    im = np.full((720, 960, 3), 80, dtype=np.uint8)
+    # Sparse white silhouette blob (low fill ratio like mic stand/cat face)
+    cv2.line(im, (445, 205), (495, 355), (0, 0, 0), 8)
+    cv2.line(im, (445, 205), (495, 355), (255, 255, 255), 3)
+    # Dense white text box with dark shadow outline
+    cv2.putText(im, "DIALOGUE", (102, 422), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 0), 7)
+    cv2.putText(im, "DIALOGUE", (100, 420), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 2)
+    for i in range(1, 11):
+        cv2.imwrite(str(fdir / f"{i:06d}.png"), im)
+
+    boxes = _extract_boxes([im], 180, 575, False, 1.0)
+    assert len(boxes) == 1 and boxes[0][0] < 120
+
+    # Truncated extended tail slice (1, 4) vs base subsegment (1, 10) must not KeyError
+    ext_subs = [(1, 10, 1, 10, 0), (11, 14, 1, 4, 0)]
+    matched = match_cues_to_subsegments(
+        [(1, 10, 0)], str(fdir), 720, 30.0, [(0.0, 0.5, "A", "Cau 1")], 10 / 30.0, total_subsegments=ext_subs
+    )
+    assert len(matched) == 2 and matched[1][3][0][0] == "dialog"
+
+
+def test_label_only_srt_cues_extra_labels_and_nudge(tmp_path):
+    import cv2
+    from PIL import Image, ImageDraw
+    from meme_sub.detector import match_cues_to_subsegments, parse_dialog_srt
+    from meme_sub.layout import layout_segment, verify_layout
+
+    srt = tmp_path / "d.srt"
+    srt.write_text(
+        "1\n00:00:00,000 --> 00:00:05,000\nTieu de\n\n"
+        "2\n00:00:00,000 --> 00:00:05,000\n[Bạn thân]\n\n"
+        "3\n00:00:00,000 --> 00:00:05,000\n[Giám khảo] Câu thoại ngắn ở dưới\n\n"
+        "4\n00:00:00,000 --> 00:00:05,000\n[Bạn]\n",
+        encoding="utf-8",
+    )
+    _, cues = parse_dialog_srt(str(srt))
+    assert [(r, t) for _, _, r, t in cues] == [("Bạn thân", ""), ("Giám khảo", "Câu thoại ngắn ở dưới"), ("Bạn", "")]
+
+    fdir = tmp_path / "fr3"
+    fdir.mkdir()
+    im = np.full((720, 960, 3), 80, dtype=np.uint8)
+    # Upper yellow labels near y=343..374 + lower yellow label near y=680..710 + white dialog near y=395..435
+    for x, y in ((230, 368), (690, 368), (170, 704)):
+        cv2.putText(im, "LBL", (x + 2, y + 2), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 0), 7)
+        cv2.putText(im, "LBL", (x, y), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (15, 220, 250), 3)
+    cv2.putText(im, "SPEECH", (142, 427), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 0), 7)
+    cv2.putText(im, "SPEECH", (140, 425), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 2)
+    for i in range(1, 11):
+        cv2.imwrite(str(fdir / f"{i:06d}.png"), im)
+
+    # Label-only cues attach left->right to leftover yellow tags without matching white speech boxes
+    m1 = match_cues_to_subsegments([(1, 10, 0)], str(fdir), 720, 30.0, cues, 0.33)
+    lbls1 = sorted(((b[2], b[1][0]) for b in m1[0][3] if b[0] == "label"), key=lambda p: p[1])
+    assert [name for name, _ in lbls1] == ["Giám khảo", "Bạn thân", "Bạn"]
+
+    # CLI extra_labels fallback works cleanly when SRT omits label-only cues
+    speech_only = [c for c in cues if c[3]]
+    m2 = match_cues_to_subsegments([(1, 10, 0)], str(fdir), 720, 30.0, speech_only, 0.33, extra_labels=["Bạn thân", "Bạn"])
+    lbls2 = sorted(((b[2], b[1][0]) for b in m2[0][3] if b[0] == "label"), key=lambda p: p[1])
+    assert [name for name, _ in lbls2] == ["Giám khảo", "Bạn thân", "Bạn"]
+
+    # Closely stacked label + dialog nudges cleanly without overlap
+    draw = ImageDraw.Draw(Image.new("RGBA", (960, 720)))
+    items = [
+        ("label", (226, 343, 300, 374), "Bạn thân", None),
+        ("dialog", (95, 395, 366, 435), "Hai người này hát khác kiểu nhau thật sự luôn à", "Giám khảo"),
+        ("label", (161, 679, 221, 711), "Giám khảo", None),
+    ]
+    built = layout_segment(draw, items, 960, 720, 1.0)
+    verify_layout((180, 10, 780, 70), (170, 4, 790, 80), [(1, 10, 0, built)], 960, 720, 1.0)
+
+
+def test_audio_sweet_filter_commands_and_ffmpeg_exec(tmp_path):
+    import subprocess
+    from meme_sub.audio_mux import AUDIO_FILTERS, build_ffmpeg_cmd
+    from meme_sub.cli import build_output_paths
+
+    cmd_copy = build_ffmpeg_cmd(960, 720, "30/1", "in.mp4", "out.mp4", None, "replace", 10.0, False, True, "none")
+    assert "copy" in cmd_copy and "-af" not in cmd_copy
+
+    cmd_sweet = build_ffmpeg_cmd(960, 720, "30/1", "in.mp4", "out.mp4", None, "replace", 10.0, False, True, "sweet")
+    assert "aac" in cmd_sweet and AUDIO_FILTERS["sweet"] in cmd_sweet
+
+    cmd_mix = build_ffmpeg_cmd(960, 720, "30/1", "in.mp4", "out.mp4", "bgm.mp3", "mix", 10.0, True, True, "sweet")
+    fc = cmd_mix[cmd_mix.index("-filter_complex") + 1]
+    assert AUDIO_FILTERS["sweet"] in fc and "afade=" in fc
+
+    mp4_p, _ = build_output_paths({"video": str(tmp_path / "v.mp4"), "dich": None, "loinhac": None}, False, False, True, False, False, "1x1", None, "sweet")
+    assert mp4_p.endswith("v_vietsub_sweet_1x1.mp4")
+
+    # Verify FFmpeg parses and executes the exact sweet filter chain
+    r = subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=800:duration=0.3", "-af", AUDIO_FILTERS["sweet"], "-f", "null", "-"],
+        capture_output=True, text=True,
+    )
+    assert r.returncode == 0, r.stderr

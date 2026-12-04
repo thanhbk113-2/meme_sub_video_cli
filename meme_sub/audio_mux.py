@@ -39,6 +39,19 @@ def compute_schedule(
     return indices, len(indices) / fps, mp3_dur
 
 
+AUDIO_FILTERS: dict[str, str] = {
+    "none": "",
+    "sweet": (
+        "highpass=f=80,"
+        "equalizer=f=220:t=q:w=1.2:g=2.0,"
+        "equalizer=f=2800:t=q:w=1.5:g=-2.5,"
+        "treble=g=1.8:f=9500,"
+        "lowpass=f=15000,"
+        "acompressor=threshold=-20dB:ratio=2.2:attack=15:release=140:makeup=2"
+    ),
+}
+
+
 def build_ffmpeg_cmd(
     out_w: int,
     out_h: int,
@@ -50,36 +63,46 @@ def build_ffmpeg_cmd(
     target_dur: float,
     extended: bool,
     has_orig_audio: bool,
+    audio_filter: str = "none",
 ) -> list[str]:
+    if audio_filter not in AUDIO_FILTERS:
+        raise ValueError(f"Invalid audio_filter: {audio_filter}")
+    af_extra = AUDIO_FILTERS[audio_filter]
     cmd = [
         "ffmpeg", "-loglevel", "error", "-y",
         "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{out_w}x{out_h}", "-r", fps_str, "-i", "-",
     ]
     fade_st = max(0.0, target_dur - 0.5)
+    fade_f = f"afade=t=out:st={fade_st:.3f}:d=0.5"
     if mp3_path:
         cmd.extend(["-i", mp3_path])
         if audio_mode == "mix" and has_orig_audio:
             cmd.extend(["-i", inp_video, "-map", "0:v"])
+            tail = ",".join(p for p in (af_extra, fade_f) if p)
             cmd.extend([
                 "-filter_complex",
                 f"[2:a]volume=0.18[a0];[1:a]apad=pad_dur=0.1[a1];"
-                f"[a0][a1]amix=inputs=2:duration=first:dropout_transition=0,"
-                f"afade=t=out:st={fade_st:.3f}:d=0.5[aout]",
+                f"[a0][a1]amix=inputs=2:duration=first:dropout_transition=0,{tail}[aout]",
                 "-map", "[aout]", "-c:a", "aac", "-b:a", "192k", "-t", f"{target_dur:.3f}",
             ])
         else:
+            af_chain = ",".join(p for p in ("apad=pad_dur=0.1", af_extra, fade_f) if p)
             cmd.extend([
                 "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "192k",
-                "-af", f"apad=pad_dur=0.1,afade=t=out:st={fade_st:.3f}:d=0.5",
-                "-t", f"{target_dur:.3f}",
+                "-af", af_chain, "-t", f"{target_dur:.3f}",
             ])
     elif has_orig_audio:
         if extended:
+            af_chain = ",".join(p for p in (af_extra, fade_f) if p)
             cmd.extend([
                 "-stream_loop", "-1", "-i", inp_video,
                 "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "192k",
-                "-af", f"afade=t=out:st={fade_st:.3f}:d=0.5",
-                "-t", f"{target_dur:.3f}",
+                "-af", af_chain, "-t", f"{target_dur:.3f}",
+            ])
+        elif af_extra:
+            cmd.extend([
+                "-i", inp_video, "-map", "0:v", "-map", "1:a",
+                "-c:a", "aac", "-b:a", "192k", "-af", af_extra,
             ])
         else:
             cmd.extend(["-i", inp_video, "-map", "0:v", "-map", "1:a", "-c:a", "copy"])

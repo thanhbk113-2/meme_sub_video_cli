@@ -98,18 +98,27 @@ def build_cli_args(data: dict) -> list[str]:
     loop_mode = data.get("loop_mode", "extend")
     lyric_style = data.get("lyric_style", "zh_vi")
     audio_mode = data.get("audio_mode", "replace")
+    audio_filter = data.get("audio_filter", "none")
     if loop_mode not in ("extend", "cut"):
         raise ValueError(f"Invalid loop_mode: {loop_mode}")
     if lyric_style not in ("zh_vi", "vi_only"):
         raise ValueError(f"Invalid lyric_style: {lyric_style}")
     if audio_mode not in ("replace", "mix"):
         raise ValueError(f"Invalid audio_mode: {audio_mode}")
+    if audio_filter not in ("none", "sweet"):
+        raise ValueError(f"Invalid audio_filter: {audio_filter}")
     if loop_mode != "extend":
         args += ["--loop-mode", loop_mode]
     if lyric_style != "zh_vi":
         args += ["--lyric-style", lyric_style]
     if audio_mode != "replace":
         args += ["--audio-mode", audio_mode]
+    if audio_filter != "none":
+        args += ["--audio-filter", audio_filter]
+
+    labels_raw = (data.get("labels") or "").strip()
+    if labels_raw and mode != "skip_a":
+        args += ["--labels", labels_raw]
 
     for key, flag in (("box", "--box"), ("lyric_box", "--lyric-box")):
         box_raw = (data.get(key) or "").strip()

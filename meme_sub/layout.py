@@ -68,27 +68,61 @@ def compute_bubble_box(
 
     edge = max(2, int(round((4 if kind == "title" else 8) * s_scale)))
     req_pad = max(6, int(round(6 * s_scale)))
-    if bx0 < edge:
-        shift = min(edge - bx0, (ox0 - req_pad) - bx0)
-        if shift > 0:
-            bx0 += shift; bx1 += shift
-    if bx1 > W - edge:
-        shift = min(bx1 - (W - edge), bx1 - (ox1 + req_pad))
-        if shift > 0:
-            bx0 -= shift; bx1 -= shift
-    if by0 < edge:
-        shift = min(edge - by0, (oy0 - req_pad) - by0)
-        if shift > 0:
-            by0 += shift; by1 += shift
-    if by1 > H - edge:
-        shift = min(by1 - (H - edge), by1 - (oy1 + req_pad))
-        if shift > 0:
-            by0 -= shift; by1 -= shift
-    return (int(bx0), int(by0), int(bx1), int(by1))
+    bx0, by0, bx1, by1 = int(bx0), int(by0), int(bx1), int(by1)
+    lim_l = min(edge, max(0, ox0 - req_pad))
+    lim_r = max(W - edge, min(W - 1, ox1 + req_pad))
+    lim_t = min(edge, max(0, oy0 - req_pad))
+    lim_b = max(H - edge, min(H - 1, oy1 + req_pad))
+    if bx0 < lim_l:
+        shift = min(lim_l - bx0, max(0, (ox0 - req_pad) - bx0))
+        bx0 += shift; bx1 += shift
+    if bx1 > lim_r:
+        shift = min(bx1 - lim_r, max(0, bx1 - (ox1 + req_pad)))
+        bx0 -= shift; bx1 -= shift
+    if by0 < lim_t:
+        shift = min(lim_t - by0, max(0, (oy0 - req_pad) - by0))
+        by0 += shift; by1 += shift
+    if by1 > lim_b:
+        shift = min(by1 - lim_b, max(0, by1 - (oy1 + req_pad)))
+        by0 -= shift; by1 -= shift
+    return (max(0, bx0), max(0, by0), min(W - 1, bx1), min(H - 1, by1))
 
 
 def _overlaps(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> bool:
     return a[0] < b[2] and a[2] > b[0] and a[1] < b[3] and a[3] > b[1]
+
+
+def _nudge_vertical_overlaps(built: list, W: int, H: int, s_scale: float) -> None:
+    req_pad = max(6, int(round(6 * s_scale)))
+    edge = max(4, int(round(8 * s_scale)))
+    lyric_floor = int(165 * s_scale)
+    gap = max(2, int(round(2 * s_scale)))
+
+    def _y_slack(item) -> tuple[int, int]:
+        kind, (ox0, oy0, ox1, oy1), (bx0, by0, bx1, by1), _, _, _ = item
+        pt, pb = min(req_pad, oy0), min(req_pad, (H - 1) - oy1)
+        et = lyric_floor if kind == "dialog" else min(edge, max(0, oy0 - pt))
+        eb = max(H - edge, min(H - 1, oy1 + pb))
+        up = max(0, min(by1 - (oy1 + pb), by0 - et))
+        dn = max(0, min((oy0 - pt) - by0, eb - by1))
+        return up, dn
+
+    for i in range(len(built)):
+        for j in range(i + 1, len(built)):
+            ba, bb = built[i][2], built[j][2]
+            if not _overlaps(ba, bb):
+                continue
+            hi, lo = (i, j) if (ba[1] + ba[3]) <= (bb[1] + bb[3]) else (j, i)
+            b_hi, b_lo = built[hi][2], built[lo][2]
+            need = (b_hi[3] - b_lo[1]) + gap
+            up_hi, _ = _y_slack(built[hi])
+            _, dn_lo = _y_slack(built[lo])
+            mv_hi = min(need, up_hi)
+            mv_lo = min(need - mv_hi, dn_lo)
+            if mv_hi > 0:
+                built[hi] = (*built[hi][:2], (b_hi[0], b_hi[1] - mv_hi, b_hi[2], b_hi[3] - mv_hi), *built[hi][3:])
+            if mv_lo > 0:
+                built[lo] = (*built[lo][:2], (b_lo[0], b_lo[1] + mv_lo, b_lo[2], b_lo[3] + mv_lo), *built[lo][3:])
 
 
 def layout_segment(
@@ -98,10 +132,10 @@ def layout_segment(
     H: int,
     s_scale: float,
 ) -> list[tuple[str, tuple[int, int, int, int], tuple[int, int, int, int], str, ImageFont.FreeTypeFont, str | None]]:
-    """Lay out all bubbles in one sub-segment, wrapping & shrinking 22->19px if needed to avoid overlaps."""
-    for font_pt in (22, 20, 19):
+    """Lay out all bubbles in one sub-segment, wrapping & shrinking 22->18px + nudging to avoid overlaps."""
+    for font_pt in (22, 20, 19, 18):
         f_dlg = ImageFont.truetype(FONT_UI_BOLD, max(12, int(round(font_pt * s_scale))))
-        f_lbl = ImageFont.truetype(FONT_UI_BOLD, max(12, int(round(22 * s_scale))))
+        f_lbl = ImageFont.truetype(FONT_UI_BOLD, max(12, int(round(font_pt * s_scale))))
         built = []
         for kind, orig, text, role in items:
             font = f_dlg if kind == "dialog" else f_lbl
@@ -109,10 +143,34 @@ def layout_segment(
             txt = wrap_text(draw, text, font, max_w=max_w, max_lines=3) if kind == "dialog" else text
             box = compute_bubble_box(draw, kind, orig, txt, font, W, H, s_scale)
             built.append((kind, orig, box, txt, font, role))
+        _nudge_vertical_overlaps(built, W, H, s_scale)
         boxes = [b[2] for b in built]
         if not any(_overlaps(boxes[i], boxes[j]) for i in range(len(boxes)) for j in range(i + 1, len(boxes))):
             return built
     return built
+
+
+def _assert_box_bounds(
+    box: tuple[int, int, int, int],
+    orig: tuple[int, int, int, int],
+    req_pad: int,
+    edge: int,
+    W: int,
+    H: int,
+    ctx: str,
+) -> None:
+    ox0, oy0, ox1, oy1 = orig
+    bx0, by0, bx1, by1 = box
+    pl, pt = min(req_pad, ox0), min(req_pad, oy0)
+    pr, pb = min(req_pad, (W - 1) - ox1), min(req_pad, (H - 1) - oy1)
+    assert bx0 <= ox0 - pl and by0 <= oy0 - pt and bx1 >= ox1 + pr and by1 >= oy1 + pb, (
+        f"{ctx}: box {box} missing >= {req_pad}px margin around {orig}"
+    )
+    el, et = min(edge, max(0, ox0 - pl)), min(edge, max(0, oy0 - pt))
+    er, eb = max(W - edge, min(W - 1, ox1 + pr)), max(H - edge, min(H - 1, oy1 + pb))
+    assert bx0 >= el and by0 >= et and bx1 <= er and by1 <= eb, (
+        f"{ctx}: box {box} exceeds {edge}px safe frame margin"
+    )
 
 
 def verify_layout(
@@ -124,22 +182,16 @@ def verify_layout(
     s_scale: float,
 ) -> None:
     req_pad = max(6, int(round(6 * s_scale)))
+    title_edge = max(2, int(round(4 * s_scale)))
     edge = max(4, int(round(8 * s_scale)))
     lyric_floor = int(165 * s_scale)
-    assert title_box[0] <= title_orig[0] - req_pad and title_box[1] <= title_orig[1] - req_pad
-    assert title_box[2] >= title_orig[2] + req_pad and title_box[3] >= title_orig[3] + req_pad
+    _assert_box_bounds(title_box, title_orig, req_pad, title_edge, W, H, "Title")
 
     for s, e, _, bubbles in seg_layouts:
         boxes = [title_box] + [b[2] for b in bubbles]
         for kind, orig, box, text, _, _ in bubbles:
-            ox0, oy0, ox1, oy1 = orig
+            _assert_box_bounds(box, orig, req_pad, edge, W, H, f"Frames {s}-{e} '{text}'")
             bx0, by0, bx1, by1 = box
-            assert bx0 <= ox0 - req_pad and by0 <= oy0 - req_pad and bx1 >= ox1 + req_pad and by1 >= oy1 + req_pad, (
-                f"Frames {s}-{e} '{text}': box {box} missing >= {req_pad}px margin around {orig}"
-            )
-            assert bx0 >= edge and by0 >= edge and bx1 <= W - edge and by1 <= H - edge, (
-                f"Frames {s}-{e} '{text}': box {box} exceeds {edge}px safe frame margin"
-            )
             if kind == "dialog":
                 assert len(text.split("\n")) <= 3, f"Frames {s}-{e} '{text}' exceeds 3 lines"
                 assert by0 >= lyric_floor, f"Frames {s}-{e} '{text}' encroaches lyric band y<{lyric_floor}"

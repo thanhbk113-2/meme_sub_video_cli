@@ -34,8 +34,10 @@ function collectPayload() {
     loop_mode: $("loop_mode").value,
     lyric_style: $("lyric_style").value,
     audio_mode: $("audio_mode").value,
+    audio_filter: $("audio_filter").value,
     box: $("box").value.trim(),
     lyric_box: $("lyric_box").value.trim(),
+    labels: $("labels").value.trim(),
     preview_only: $("preview_only").checked,
   };
 }
@@ -75,8 +77,10 @@ function buildCliString(d) {
   if (d.loop_mode !== "extend") args.push("--loop-mode", d.loop_mode);
   if (d.lyric_style !== "zh_vi") args.push("--lyric-style", d.lyric_style);
   if (d.audio_mode !== "replace") args.push("--audio-mode", d.audio_mode);
+  if (d.audio_filter && d.audio_filter !== "none") args.push("--audio-filter", d.audio_filter);
   if (d.box) args.push("--box", d.box);
   if (d.lyric_box) args.push("--lyric-box", d.lyric_box);
+  if (d.labels && d.mode !== "skip_a") args.push("--labels", quoteArg(d.labels));
   if (d.preview_only) args.push("--preview-only");
   return "python -m meme_sub.cli" + (args.length ? " " + args.join(" ") : "");
 }
@@ -88,6 +92,8 @@ function syncUi() {
 
   const skipMp3 = $("skip_mp3").checked;
   $("wrap-dich").classList.toggle("dimmed", mode === "skip_a");
+  $("wrap-labels").classList.toggle("dimmed", mode === "skip_a");
+  $("labels").disabled = mode === "skip_a";
   $("wrap-loinhac").classList.toggle("dimmed", mode === "only_a");
   $("wrap-mp3").classList.toggle("dimmed", mode === "only_a");
   $("skip_mp3").disabled = mode === "only_a";
