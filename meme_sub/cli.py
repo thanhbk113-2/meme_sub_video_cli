@@ -15,6 +15,7 @@ from .detector import (
     match_cues_to_subsegments,
     parse_dialog_srt,
     parse_lyric_srt,
+    shift_cues,
     write_dialog_srt,
 )
 from .layout import layout_segment, verify_layout
@@ -25,6 +26,7 @@ from .probe import (
     detect_loops,
     extract_frames,
     has_capcut_endcard,
+    probe_duration,
     probe_media,
     read_frame,
     show_progress,
@@ -102,6 +104,42 @@ def build_output_paths(
     return out_mp4, out_srt
 
 
+_OUTPUT_TAGS = {"vietsub", "lyrics", "nhac", "xoa_loi", "xoa_logo", "out", "1x1"} | set(AUDIO_FILTERS)
+
+
+def cleanup_stale_outputs(
+    target_dir: str,
+    stem: str,
+    keep_paths: tuple[str, ...] = (),
+    protected_paths: tuple[str, ...] = (),
+) -> list[str]:
+    """Delete earlier generated outputs for the same source, keeping the newest run."""
+    keep = {os.path.abspath(p) for p in keep_paths if p}
+    guard = {os.path.abspath(p) for p in protected_paths if p}
+    removed: list[str] = []
+    try:
+        names = os.listdir(target_dir)
+    except OSError:
+        return removed
+    prefix = stem + "_"
+    for name in names:
+        base, ext = os.path.splitext(name)
+        if ext.lower() not in (".mp4", ".srt") or not base.startswith(prefix):
+            continue
+        tags = base[len(prefix):].split("_")
+        if not tags or any(tag not in _OUTPUT_TAGS for tag in tags):
+            continue
+        full = os.path.abspath(os.path.join(target_dir, name))
+        if full in keep or full in guard:
+            continue
+        try:
+            os.remove(full)
+            removed.append(full)
+        except OSError:
+            pass
+    return removed
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Meme Video Vietsub CLI (E -> C -> A -> B -> B3 -> D)")
     ap.add_argument("--dir", default=".", help="Workspace directory containing videodich.mp4, dich.srt, etc.")
@@ -126,6 +164,8 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--lyric-box", nargs=4, type=int, default=None, metavar=("X0", "Y0", "X1", "Y1"), help="Manual lyric erase box for Step C.")
     ap.add_argument("--labels", default=None, help="Comma-separated labels for leftover yellow name tags left->right.")
     ap.add_argument("--preview-only", action="store_true", help="Save sample preview PNGs instead of encoding MP4.")
+    ap.add_argument("--sync", action="store_true", help="Trim the video head so its length matches the MP3 (extend when shorter).")
+    ap.add_argument("--keep-old-outputs", action="store_true", help="Keep earlier output variants for the same video instead of replacing them.")
     args = ap.parse_args(argv)
 
     inp = resolve_inputs(args)
@@ -136,11 +176,19 @@ def main(argv: list[str] | None = None) -> None:
     W, H, fps = meta["width"], meta["height"], meta["fps"]
     s_scale = H / 720.0
 
+    # --sync: trim the head when the video runs longer than the MP3.
+    trim_sec = 0.0
+    if args.sync and inp["mp3"]:
+        mp3_dur = probe_duration(inp["mp3"])
+        if mp3_dur > 0 and meta["duration"] > mp3_dur + (1.0 / fps):
+            trim_sec = meta["duration"] - mp3_dur
+            print(f"[sync] Video {meta['duration']:.2f}s > MP3 {mp3_dur:.2f}s -> cắt {trim_sec:.2f}s đầu", flush=True)
+
     work = tempfile.mkdtemp(prefix="meme_sub_")
     try:
         raw_dir = os.path.join(work, "raw")
         print(f"[1/5] Tách khung ({meta['nb_frames']}f) & dò cảnh...", flush=True)
-        n_frames = extract_frames(inp["video"], raw_dir)
+        n_frames = extract_frames(inp["video"], raw_dir, trim_sec)
         scenes = split_scenes(raw_dir, n_frames)
         loops = detect_loops(raw_dir, scenes)
         capcut = has_capcut_endcard(raw_dir, scenes, fps)
@@ -175,6 +223,8 @@ def main(argv: list[str] | None = None) -> None:
 
         # Lyrics & schedule (Step B / B3)
         lyrics = parse_lyric_srt(inp["loinhac"]) if inp["loinhac"] else []
+        if trim_sec > 0 and lyrics:
+            lyrics = shift_cues(lyrics, trim_sec)
         do_b = bool(lyrics)
         do_b3 = bool(inp["mp3"])
         schedule, target_dur, _ = compute_schedule(n_frames, fps, scenes, capcut, lyrics, inp["mp3"], args.loop_mode)
@@ -187,6 +237,8 @@ def main(argv: list[str] | None = None) -> None:
         if do_a:
             print("[4/5] Bước A/B: Khớp thoại & dàn bong bóng...", flush=True)
             title_cue, dialog_cues = parse_dialog_srt(inp["dich"])
+            if trim_sec > 0:
+                dialog_cues = shift_cues(dialog_cues, trim_sec)
             subsegments = split_subsegments(src_dir, scenes, H)
             capcut_frames = (scenes[-1][1] - scenes[-1][0] + 1) if capcut else 0
             main_n = n_frames - capcut_frames
@@ -300,7 +352,7 @@ def main(argv: list[str] | None = None) -> None:
         cmd = build_ffmpeg_cmd(
             out_w, out_h, meta["fps_str"], inp["video"], out_mp4,
             inp["mp3"], args.audio_mode, target_dur, extended, meta["has_audio"],
-            audio_filter=args.audio_filter,
+            audio_filter=args.audio_filter, trim_sec=trim_sec,
         )
         print(f"[5/5] Render & nén MP4 ({len(schedule)}f)...", flush=True)
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -324,7 +376,7 @@ def main(argv: list[str] | None = None) -> None:
             assert abs(out_meta["duration"] - out_meta["audio_duration"]) <= tol, (
                 f"AV sync drift too large: v={out_meta['duration']:.3f}s a={out_meta['audio_duration']:.3f}s"
             )
-            if not do_b3 and not extended and args.audio_filter == "none" and meta["has_audio"]:
+            if not do_b3 and not extended and trim_sec <= 0 and args.audio_filter == "none" and meta["has_audio"]:
                 assert audio_md5(inp["video"]) == audio_md5(out_mp4), "Original audio MD5 mismatch!"
 
         print(f"DONE -> {out_mp4} ({out_meta['width']}x{out_meta['height']}, {out_meta['nb_frames']}f, {out_meta['duration']:.2f}s)")
@@ -334,6 +386,14 @@ def main(argv: list[str] | None = None) -> None:
             print(f"Step C: pink_after(>20px)={pink_after}, col_fallback_frames={c2_count}")
         if loops:
             print(f"Detected scene loops: {loops}")
+
+        if not args.keep_old_outputs:
+            stem = os.path.splitext(os.path.basename(inp["video"]))[0]
+            kept = (out_mp4, out_srt if do_a else "")
+            protected = (inp["video"], inp["dich"], inp["loinhac"], inp["mp3"])
+            removed = cleanup_stale_outputs(os.path.dirname(out_mp4), stem, kept, protected)
+            if removed:
+                print(f"Cleanup: đã xóa {len(removed)} file xuất cũ của '{stem}'")
     finally:
         shutil.rmtree(work, ignore_errors=True)
 

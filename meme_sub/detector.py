@@ -80,6 +80,58 @@ def write_dialog_srt(path: str, entries: list[tuple[float, float, str]]) -> None
             f.write(f"{idx}\n{fmt_srt_time(t0)} --> {fmt_srt_time(t1)}\n{txt}\n\n")
 
 
+def shift_cues(cues: list[tuple], offset: float, clamp_first: bool = False) -> list[tuple]:
+    """Shift cue tuples earlier by `offset` seconds, dropping cues that end <= 0."""
+    if offset <= 0:
+        return list(cues)
+    out = []
+    for i, cue in enumerate(cues):
+        t0, t1 = cue[0] - offset, cue[1] - offset
+        if i == 0 and clamp_first:
+            t0, t1 = 0.0, max(0.5, t1)
+        elif t1 <= 0:
+            continue
+        elif t0 < 0:
+            t0 = 0.0
+        if t1 <= t0:
+            t1 = t0 + 0.5
+        out.append((t0, t1, *cue[2:]))
+    return out
+
+
+def shift_srt_file(src: str, dst: str, offset: float) -> int:
+    """Write dst with every cue shifted earlier by `offset` seconds.
+
+    Cue #1 (the global title) is always kept, clamped to start at 0, because
+    cli.py treats the first cue as the persistent title overlay. Later cues
+    that end before 0 are dropped. Returns the number of written cues.
+    """
+    if offset <= 0:
+        raise ValueError("offset must be > 0")
+    with open(src, "r", encoding="utf-8-sig") as f:
+        blocks = _split_srt_blocks(f.read())
+    kept = []
+    for bi, lines in enumerate(blocks):
+        if len(lines) >= 3 and "-->" in lines[1]:
+            t0s, t1s = lines[1].split("-->", 1)
+            t0 = _ts_to_sec(t0s) - offset
+            t1 = _ts_to_sec(t1s) - offset
+            if t1 <= 0 and bi != 0:
+                continue
+            if t1 <= 0:
+                t0, t1 = 0.0, 0.5
+            t0 = max(0.0, t0)
+            if t1 <= t0:
+                t1 = t0 + 0.5
+            kept.append([lines[0], f"{fmt_srt_time(t0)} --> {fmt_srt_time(t1)}", *lines[2:]])
+        elif lines:
+            kept.append(lines)
+    with open(dst, "w", encoding="utf-8") as f:
+        for lines in kept:
+            f.write("\n".join(lines) + "\n\n")
+    return len(kept)
+
+
 def _extract_boxes(
     imgs: list[np.ndarray],
     ymin: int,

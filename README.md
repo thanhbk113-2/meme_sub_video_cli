@@ -142,11 +142,22 @@ python -m meme_sub.web
 # Tùy chọn: python -m meme_sub.web --dir . --port 8765 --no-open
 ```
 
+Trong giao diện có sẵn:
+
+- **Tải video từ link** (dưới ô `--video`): dán link Bilibili (`BV…`, `b23.tv`, có `?p=` cho video nhiều phần) → tải MP4 có tiếng và tự điền vào ô video. Tải lại cùng video sẽ ghi đè file cũ (không tạo `_2`, `_3`). Nếu video cần tài khoản (chất lượng cao / video giới hạn), dán `SESSDATA` hoặc cả chuỗi cookie Bilibili vào ô cookie rồi bấm **Lưu cookie** (lưu tại `~/.meme_sub/bili_cookie.txt`); bấm **Xóa** để quay lại cookie khách.
+- **Tải MP3 từ link**: chỉ nhận link TikTok (qua tikwm), lưu `.mp3` vào thư mục làm việc.
+- **Cắt MP3**: cắt/hủy cắt file MP3 theo giây (giữ bản gốc `.bak`), nghe thử ngay trong trình duyệt; tích `--sync` để cắt đầu video cho khớp độ dài MP3.
+- **Xem trước đồng bộ**: khi đã chọn MP3 và tích `--sync`, bấm **Dựng preview** để xem trước đoạn đã cắt/lặp (480p, mặc định 60 giây đầu; tích **Toàn bộ độ dài** để dựng hết, chậm hơn). Preview lưu tại `<dir>/.meme_sub_preview/sync_preview.mp4`.
+- **Sửa SRT**: đọc/sửa/lưu `dich.srt` và `loinhac.srt` (tự tạo `.bak`, mở được bằng Notepad).
+
+> Lưu ý: máy cần `ffmpeg` trong `PATH` để tải/ghép MP4 và MP3.
+
 ### Đầu ra
 
 - Video: `<tên_video>[_vietsub][_lyrics][_nhac][_sweet][_1x1].mp4` (hoặc `_xoa_loi` / `_xoa_logo` khi chỉ chạy làm sạch; `_out` nếu mọi bước làm sạch/chữ/lọc/tỷ lệ đều tắt).
 - SRT thoại khớp video cuối (chỉ xuất khi chạy bước A và không bật `--preview-only`): `<tên_video>_vietsub.srt` (tự đổi thành `<tên_video>_vietsub_out.srt` nếu trùng đường dẫn với file đầu vào, không bao giờ ghi đè SRT nguồn).
 - Xem trước (`--preview-only`): lưu tối đa 5 ảnh `preview_XXXXXX.png` vào `<thư_mục_xuất>/preview/` (không tạo SRT hay MP4).
+- **Tự dọn file cũ**: sau khi xuất thành công, CLI xóa các bản xuất trước đó của cùng video (`<tên>_*.mp4` / `<tên>_*.srt` do công cụ tạo) và chỉ giữ bản mới nhất; dùng `--keep-old-outputs` nếu muốn giữ lại. File tải về trùng tên cũng được ghi đè thay vì tạo `_2`, `_3`. Riêng `.bak` (MP3 đã cắt, SRT đã sửa) vẫn được giữ để có thể khôi phục.
 
 ---
 
@@ -157,6 +168,7 @@ python -m meme_sub.web
 | `--dir`                                   | đường dẫn                                  | `.`            | Thư mục chứa file nguồn                                                         |
 | `--video`, `--dich`, `--loinhac`, `--mp3` | đường dẫn                                  | tự dò          | Chỉ định từng file nguồn riêng                                                  |
 | `--skip-mp3`                              | flag                                       | tắt            | Bỏ qua ghép `nhac.mp3` / nhạc nền B3                                            |
+| `--sync`                                  | flag                                       | tắt            | Cắt đầu video cho khớp độ dài MP3; video ngắn hơn MP3 thì tự lặp (extend)       |
 | `--out-dir`                               | đường dẫn                                  | cùng video     | Thư mục lưu file xuất                                                           |
 | `--skip-a`                                | flag                                       | tắt            | Bỏ qua bước A (không cần `dich.srt`; xung đột với `--only-a`)                   |
 | `--only-a`                                | flag                                       | tắt            | Chỉ chạy bước A (bỏ E, C, `loinhac.srt` và `nhac.mp3`; xung đột với `--skip-a`) |
@@ -172,6 +184,7 @@ python -m meme_sub.web
 | `--lyric-box`                             | `X0 Y0 X1 Y1`                              | tự dò          | Chỉ định tay vùng lời nhạc cũ cần xóa                                           |
 | `--labels`                                | `"Tên1, Tên2"`                             | tắt            | Gán tên trái→phải cho nhãn vàng không thoại                                     |
 | `--preview-only`                          | flag                                       | tắt            | Xuất ảnh PNG kiểm tra nhanh                                                     |
+| `--keep-old-outputs`                      | flag                                       | tắt            | Giữ các bản xuất cũ của cùng video (mặc định tự xóa, chỉ giữ bản mới nhất)      |
 
 ---
 

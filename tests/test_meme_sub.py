@@ -294,3 +294,35 @@ def test_audio_sweet_filter_commands_and_ffmpeg_exec(tmp_path):
         capture_output=True, text=True,
     )
     assert r.returncode == 0, r.stderr
+
+
+def test_cleanup_stale_outputs_keeps_newest(tmp_path):
+    from meme_sub.cli import cleanup_stale_outputs
+
+    keep = tmp_path / "clip_vietsub_lyrics_1x1.mp4"
+    old = [tmp_path / "clip_vietsub_1x1.mp4", tmp_path / "clip_vietsub_lyrics_sweet_1x1.mp4"]
+    srt = tmp_path / "clip_vietsub.srt"
+    user_srt = tmp_path / "clip_notes.srt"
+    src = tmp_path / "clip.mp4"
+    for p in [keep, *old, srt, user_srt, src]:
+        p.write_bytes(b"x")
+
+    removed = cleanup_stale_outputs(str(tmp_path), "clip", (str(keep), str(srt)), (str(src),))
+
+    assert keep.exists() and srt.exists() and src.exists()
+    assert user_srt.exists()
+    assert not any(p.exists() for p in old)
+    assert len(removed) == 2
+
+
+def test_fresh_target_overwrites_downloads(tmp_path):
+    from meme_sub.fetch_audio import _fresh_target
+
+    canonical = tmp_path / "song.mp3"
+    dup = tmp_path / "song_2.mp3"
+    dup_bak = tmp_path / "song_2.mp3.bak"
+    for p in (canonical, dup, dup_bak):
+        p.write_bytes(b"x")
+
+    assert _fresh_target(str(tmp_path), "song", ".mp3") == str(canonical)
+    assert canonical.exists() and not dup.exists() and not dup_bak.exists()

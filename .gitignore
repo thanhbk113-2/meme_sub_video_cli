@@ -12,6 +12,7 @@ venv/
 # Test & CLI output
 _test_out/
 *_vietsub.srt
+.meme_sub_preview/
 
 # Media, archives & screenshots
 *.mp4
@@ -25,6 +26,7 @@ _test_out/
 *.tar.gz
 *.rar
 token-con-lai.png
+*.bak
 
 # OS
 Thumbs.db

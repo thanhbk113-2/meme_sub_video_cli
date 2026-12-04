@@ -39,6 +39,7 @@ function collectPayload() {
     lyric_box: $("lyric_box").value.trim(),
     labels: $("labels").value.trim(),
     preview_only: $("preview_only").checked,
+    sync: $("sync").checked,
   };
 }
 
@@ -82,6 +83,7 @@ function buildCliString(d) {
   if (d.lyric_box) args.push("--lyric-box", d.lyric_box);
   if (d.labels && d.mode !== "skip_a") args.push("--labels", quoteArg(d.labels));
   if (d.preview_only) args.push("--preview-only");
+  if (d.sync && d.mode !== "only_a" && !skipMp3) args.push("--sync");
   return "python -m meme_sub.cli" + (args.length ? " " + args.join(" ") : "");
 }
 
@@ -91,15 +93,24 @@ function syncUi() {
   const pad = $("pad").value;
 
   const skipMp3 = $("skip_mp3").checked;
+  const disabledMp3 = mode === "only_a" || skipMp3;
   $("wrap-dich").classList.toggle("dimmed", mode === "skip_a");
   $("wrap-labels").classList.toggle("dimmed", mode === "skip_a");
   $("labels").disabled = mode === "skip_a";
   $("wrap-loinhac").classList.toggle("dimmed", mode === "only_a");
   $("wrap-mp3").classList.toggle("dimmed", mode === "only_a");
   $("skip_mp3").disabled = mode === "only_a";
-  $("mp3").disabled = mode === "only_a" || skipMp3;
-  $("pick-mp3").disabled = mode === "only_a" || skipMp3;
-  document.querySelector('#wrap-mp3 .pick-btn').disabled = mode === "only_a" || skipMp3;
+  $("mp3").disabled = disabledMp3;
+  $("pick-mp3").disabled = disabledMp3;
+  document.querySelector('#wrap-mp3 .pick-btn').disabled = disabledMp3;
+  $("mp3-url").disabled = mode === "only_a";
+  $("btn-download").disabled = mode === "only_a";
+  $("sync").disabled = disabledMp3;
+  $("btn-sync-preview").disabled = disabledMp3;
+  if (disabledMp3) {
+    $("sync-player").classList.add("hidden");
+    $("sync-plan").textContent = "chưa tính";
+  }
   $("box-1x1").classList.toggle("hidden", !is1x1);
   $("wrap-blur").classList.toggle("hidden", pad !== "blur_clean" && pad !== "blur_full");
   $("cmd-preview").textContent = buildCliString(collectPayload());
@@ -494,6 +505,7 @@ document.querySelectorAll(".file-select").forEach((sel) => {
     if (sel.value) $(sel.dataset.target).value = sel.value;
     syncUi();
     if (sel.dataset.target === "video") loadVideoFrame(true);
+    if (sel.dataset.target === "mp3") refreshMp3State();
   });
 });
 document.querySelectorAll(".pick-btn").forEach((btn) => {
@@ -519,6 +531,286 @@ $("btn-open-dir").addEventListener("click", async () => {
   });
 });
 
+function setMsg(id, text, kind) {
+  const el = $(id);
+  el.textContent = text || "";
+  el.className = `muted msg-line${kind ? " " + kind : ""}`;
+}
+
+function absPathOrEmpty(p) {
+  return (p || "").trim();
+}
+
+async function postJson(url, body) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body || {}),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+function refreshMp3Player() {
+  const p = absPathOrEmpty($("mp3").value);
+  const player = $("mp3-player");
+  if (!p) {
+    player.removeAttribute("src");
+    player.load();
+    return;
+  }
+  const isAbs = /^([a-zA-Z]:[\\/]|\\\\|\/)/.test(p);
+  const url = isAbs
+    ? `/api/file?path=${encodeURIComponent(p)}&t=${Date.now()}`
+    : `/api/file?dir=${encodeURIComponent($("dir").value.trim() || ".")}&video=${encodeURIComponent(p)}&t=${Date.now()}`;
+  player.src = url;
+  player.load();
+}
+
+async function refreshMp3State() {
+  const p = absPathOrEmpty($("mp3").value);
+  const state = $("mp3-state");
+  if (!p) {
+    state.textContent = "chưa chọn file";
+    state.className = "muted";
+    return;
+  }
+  try {
+    const res = await fetch(`/api/mp3-state?path=${encodeURIComponent(p)}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "không đọc được MP3");
+    const dur = Number(data.duration || 0);
+    state.textContent = `${data.cut ? "ĐÃ CẮT" : "bản gốc"} · ${dur.toFixed(2)}s`;
+    state.className = `muted ${data.cut ? "warn" : "ok"}`;
+    if (!$("mp3-end").value || Number($("mp3-end").value) <= 0) {
+      $("mp3-end").value = dur.toFixed(2);
+    }
+    $("mp3-player").dataset.duration = String(dur);
+    $("btn-uncut").disabled = !data.cut;
+    $("btn-cut").disabled = false;
+    refreshMp3Player();
+  } catch (err) {
+    state.textContent = err.message;
+    state.className = "muted err";
+  }
+}
+
+$("mp3").addEventListener("change", refreshMp3State);
+$("mp3").addEventListener("blur", refreshMp3State);
+
+$("btn-download").addEventListener("click", async () => {
+  const url = $("mp3-url").value.trim();
+  if (!url) { setMsg("download-msg", "Dán link trước đã.", "err"); return; }
+  const btn = $("btn-download");
+  btn.disabled = true;
+  setMsg("download-msg", "Đang tải MP3...", "");
+  try {
+    const data = await postJson("/api/download", { url, kind: "mp3", dir: $("dir").value.trim() || "." });
+    $("mp3").value = data.path;
+    setMsg("download-msg", `Đã tải: ${data.path.split(/[\\/]/).pop()}`, "ok");
+    await scanDir();
+    await refreshMp3State();
+    syncUi();
+  } catch (err) {
+    setMsg("download-msg", err.message, "err");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("btn-mp3-load").addEventListener("click", refreshMp3State);
+
+$("btn-video-download").addEventListener("click", async () => {
+  const url = $("video-url").value.trim();
+  if (!url) { setMsg("video-download-msg", "Dán link Bilibili trước đã.", "err"); return; }
+  const btn = $("btn-video-download");
+  btn.disabled = true;
+  setMsg("video-download-msg", "Đang tải MP4...", "");
+  try {
+    const data = await postJson("/api/download", { url, kind: "video", dir: $("dir").value.trim() || "." });
+    $("video").value = data.path;
+    setMsg("video-download-msg", `Đã tải: ${data.path.split(/[\\/]/).pop()}`, "ok");
+    await scanDir();
+    loadVideoFrame(true);
+    syncUi();
+  } catch (err) {
+    setMsg("video-download-msg", err.message, "err");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+function renderBiliAccount(state) {
+  const el = $("bili-account");
+  const logged = Boolean(state && state.logged_in);
+  if (logged) {
+    const name = state.uname ? ` — ${state.uname}` : "";
+    el.textContent = `đã lưu cookie tài khoản${name} (video chất lượng cao)`;
+  } else if (state && state.verified === false && state.source === "guest") {
+    el.textContent = "cookie không hợp lệ hoặc đã hết hạn (dùng cookie khách)";
+  } else {
+    el.textContent = "chưa đăng nhập (dùng cookie khách)";
+  }
+  el.className = `muted msg-line ${logged ? "ok" : (state && state.verified === false ? "err" : "")}`;
+}
+
+async function refreshBiliAccount() {
+  try {
+    const res = await fetch("/api/bili-account");
+    renderBiliAccount(await res.json());
+  } catch (err) {
+    renderBiliAccount(null);
+  }
+}
+
+$("btn-bili-cookie").addEventListener("click", async () => {
+  const cookie = $("bili-cookie").value.trim();
+  if (!cookie) { setMsg("video-download-msg", "Dán SESSDATA hoặc cookie trước đã.", "err"); return; }
+  try {
+    const state = await postJson("/api/bili-cookie", { cookie });
+    $("bili-cookie").value = "";
+    renderBiliAccount(state);
+    setMsg("video-download-msg", "Đã lưu cookie tài khoản Bilibili.", "ok");
+  } catch (err) {
+    renderBiliAccount({ logged_in: false, verified: false, source: "guest" });
+    setMsg("video-download-msg", err.message, "err");
+  }
+});
+
+$("btn-bili-cookie-clear").addEventListener("click", async () => {
+  try {
+    const state = await postJson("/api/bili-cookie", { cookie: "" });
+    $("bili-cookie").value = "";
+    renderBiliAccount(state);
+    setMsg("video-download-msg", "Đã xóa cookie, quay về cookie khách.", "ok");
+  } catch (err) {
+    setMsg("video-download-msg", err.message, "err");
+  }
+});
+
+$("btn-sync-preview").addEventListener("click", async () => {
+  const mp3 = absPathOrEmpty($("mp3").value);
+  if (!mp3) { setMsg("sync-msg", "Chọn MP3 trước.", "err"); return; }
+  const btn = $("btn-sync-preview");
+  btn.disabled = true;
+  setMsg("sync-msg", "Đang dựng preview đồng bộ...", "");
+  try {
+    const full = $("sync-preview-full").checked;
+    const data = await postJson("/api/sync-preview", {
+      dir: $("dir").value.trim() || ".",
+      video: $("video").value.trim(),
+      mp3,
+      max_seconds: full ? 0 : 60,
+    });
+    const modeTxt = data.mode === "trim"
+      ? `cắt ${data.trim_sec.toFixed(2)}s đầu`
+      : data.mode === "extend"
+        ? `lặp thêm ${(data.target_duration - data.video_duration).toFixed(2)}s`
+        : "không đổi";
+    $("sync-plan").textContent =
+      `video ${data.video_duration.toFixed(2)}s · MP3 ${data.mp3_duration.toFixed(2)}s → ${modeTxt}`;
+    $("sync-plan").className = `muted ${data.mode === "unchanged" ? "ok" : "warn"}`;
+    const player = $("sync-player");
+    player.classList.remove("hidden");
+    player.src = `/api/file?path=${encodeURIComponent(data.path)}&t=${Date.now()}`;
+    player.load();
+    const tail = data.truncated ? ` (chỉ ${data.preview_seconds.toFixed(0)}s đầu)` : "";
+    setMsg("sync-msg", `Preview ${data.target_duration.toFixed(2)}s${tail}`, "ok");
+  } catch (err) {
+    setMsg("sync-msg", err.message, "err");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("btn-cut").addEventListener("click", async () => {
+  const p = absPathOrEmpty($("mp3").value);
+  if (!p) { setMsg("download-msg", "Chọn MP3 trước.", "err"); return; }
+  const start = Number($("mp3-start").value || 0);
+  const end = Number($("mp3-end").value || 0);
+  const btn = $("btn-cut");
+  btn.disabled = true;
+  setMsg("download-msg", "Đang cắt MP3...", "");
+  try {
+    const data = await postJson("/api/mp3-cut", { path: p, start, end });
+    setMsg("download-msg", `Đã cắt ${data.start.toFixed(2)}s → ${data.end.toFixed(2)}s (${data.duration.toFixed(2)}s)`, "ok");
+    await refreshMp3State();
+  } catch (err) {
+    setMsg("download-msg", err.message, "err");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("btn-uncut").addEventListener("click", async () => {
+  const p = absPathOrEmpty($("mp3").value);
+  if (!p) { setMsg("download-msg", "Chọn MP3 trước.", "err"); return; }
+  try {
+    const data = await postJson("/api/mp3-uncut", { path: p });
+    setMsg("download-msg", `Đã hủy cắt, MP3 về ${data.duration.toFixed(2)}s`, "ok");
+    await refreshMp3State();
+  } catch (err) {
+    setMsg("download-msg", err.message, "err");
+  }
+});
+
+let srtPath = "";
+
+function srtTargetPath(which) {
+  const typed = absPathOrEmpty($(which).value);
+  if (typed) return typed;
+  const dir = $("dir").value.trim() || ".";
+  return `${dir.replace(/[\\/]+$/, "")}/${which === "dich" ? "dich.srt" : "loinhac.srt"}`;
+}
+
+async function openSrt(which) {
+  const path = srtTargetPath(which);
+  try {
+    const res = await fetch(`/api/srt?path=${encodeURIComponent(path)}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "không đọc được SRT");
+    srtPath = data.path;
+    $("srt-text").value = data.text;
+    $("srt-path").textContent = `${data.path}  ·  ${data.encoding}  ·  ${data.size} bytes`;
+    setMsg("srt-msg", "Đã nạp file. Sửa xong bấm Lưu.", "ok");
+  } catch (err) {
+    setMsg("srt-msg", err.message, "err");
+  }
+}
+
+$("btn-srt-dich").addEventListener("click", () => openSrt("dich"));
+$("btn-srt-loinhac").addEventListener("click", () => openSrt("loinhac"));
+$("btn-srt-reload").addEventListener("click", async () => {
+  if (!srtPath) { setMsg("srt-msg", "Chưa mở file nào.", "err"); return; }
+  const res = await fetch(`/api/srt?path=${encodeURIComponent(srtPath)}`);
+  const data = await res.json();
+  if (!res.ok) { setMsg("srt-msg", data.error || "lỗi đọc file", "err"); return; }
+  $("srt-text").value = data.text;
+  setMsg("srt-msg", "Đã đọc lại từ đĩa.", "ok");
+});
+
+$("btn-srt-save").addEventListener("click", async () => {
+  if (!srtPath) { setMsg("srt-msg", "Mở file trước đã.", "err"); return; }
+  try {
+    const data = await postJson("/api/srt-save", { path: srtPath, text: $("srt-text").value });
+    setMsg("srt-msg", `Đã lưu (${data.size} bytes).`, "ok");
+  } catch (err) {
+    setMsg("srt-msg", err.message, "err");
+  }
+});
+
+$("btn-srt-notepad").addEventListener("click", async () => {
+  if (!srtPath) { setMsg("srt-msg", "Mở file trước đã.", "err"); return; }
+  try {
+    await postJson("/api/notepad", { path: srtPath });
+    setMsg("srt-msg", "Đã mở Notepad. Sửa rồi bấm Lưu bên Notepad, sau đó bấm Đọc lại.", "ok");
+  } catch (err) {
+    setMsg("srt-msg", err.message, "err");
+  }
+});
+
 scanDir();
 syncUi();
+refreshBiliAccount();
 pollStatus();

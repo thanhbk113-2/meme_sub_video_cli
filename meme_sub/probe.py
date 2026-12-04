@@ -54,16 +54,29 @@ def probe_media(path: str) -> dict:
     }
 
 
+def probe_duration(path: str) -> float:
+    """Return container duration for any media (works for audio-only MP3)."""
+    out = run_cmd([
+        "ffprobe", "-v", "error", "-show_entries", "format=duration",
+        "-of", "default=nw=1:nk=1", path,
+    ])
+    try:
+        return float(out.strip())
+    except ValueError:
+        return 0.0
+
+
 def audio_md5(path: str) -> str:
     return run_cmd([
         "ffmpeg", "-v", "error", "-i", path, "-map", "0:a", "-c:a", "copy", "-f", "md5", "-"
     ]).strip()
 
 
-def extract_frames(video_path: str, frames_dir: str) -> int:
+def extract_frames(video_path: str, frames_dir: str, start_sec: float = 0.0) -> int:
     os.makedirs(frames_dir, exist_ok=True)
+    seek = ["-ss", f"{float(start_sec):.3f}"] if start_sec and start_sec > 0 else []
     run_cmd([
-        "ffmpeg", "-loglevel", "error", "-y", "-i", video_path,
+        "ffmpeg", "-loglevel", "error", "-y", *seek, "-i", video_path,
         "-fps_mode", "passthrough", os.path.join(frames_dir, "%06d.png")
     ])
     return len([f for f in os.listdir(frames_dir) if f.endswith(".png")])

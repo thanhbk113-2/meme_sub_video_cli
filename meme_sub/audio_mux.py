@@ -1,6 +1,8 @@
 """Step B3: Audio/video duration alignment, loop frame schedule, and FFmpeg muxing."""
 import math
-from .probe import probe_media
+import os
+import subprocess
+from .probe import probe_duration
 
 
 def compute_schedule(
@@ -16,7 +18,7 @@ def compute_schedule(
     Build 1-based frame index schedule for output video.
     Returns (frame_indices, target_duration_sec, mp3_duration_or_none).
     """
-    mp3_dur = probe_media(mp3_path)["duration"] if mp3_path else None
+    mp3_dur = probe_duration(mp3_path) if mp3_path else None
     srt_end = lyrics[-1][1] if lyrics else 0.0
     if mp3_dur is not None and srt_end > 0 and abs(mp3_dur - srt_end) > 1.0:
         print(f"[WARN] MP3 ({mp3_dur:.2f}s) differs from loinhac.srt ({srt_end:.2f}s) by > 1.0s.")
@@ -37,6 +39,68 @@ def compute_schedule(
     if capcut_frames > 0:
         indices.extend(range(main_n + 1, orig_nb_frames + 1))
     return indices, len(indices) / fps, mp3_dur
+
+
+def mp3_backup_path(path: str) -> str:
+    """Sidecar backup used so cut MP3 can be undone at any time."""
+    return path + ".bak"
+
+
+def cut_mp3_file(path: str, start: float, end: float) -> dict:
+    """Trim path to [start, end] in place, keeping a `.bak` of the original."""
+    if not os.path.isfile(path):
+        raise FileNotFoundError(f"MP3 not found: {path}")
+    dur = probe_duration(path)
+    start = max(0.0, float(start))
+    end = float(end)
+    if end <= start:
+        raise ValueError("Thời điểm kết thúc phải lớn hơn bắt đầu")
+    if dur > 0 and start >= dur:
+        raise ValueError(f"Bắt đầu ({start:.2f}s) vượt quá độ dài MP3 ({dur:.2f}s)")
+    if dur > 0:
+        end = min(end, dur)
+
+    bak = mp3_backup_path(path)
+    if not os.path.exists(bak):
+        import shutil
+
+        shutil.copy2(path, bak)
+
+    tmp = path + ".cut.tmp.mp3"
+    try:
+        r = subprocess.run(
+            [
+                "ffmpeg", "-v", "error", "-y", "-ss", f"{start:.3f}", "-to", f"{end:.3f}",
+                "-i", bak, "-vn", "-c:a", "libmp3lame", "-b:a", "192k", tmp,
+            ],
+            capture_output=True, text=True,
+        )
+        if r.returncode != 0:
+            raise RuntimeError("ffmpeg không cắt được MP3: " + (r.stderr.strip()[-400:] or "lỗi"))
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+    return {"path": path, "start": start, "end": end, "duration": probe_duration(path), "cut": True}
+
+
+def uncut_mp3_file(path: str) -> dict:
+    """Restore the original MP3 from its `.bak` sidecar."""
+    bak = mp3_backup_path(path)
+    if not os.path.exists(bak):
+        raise FileNotFoundError("Không có bản gốc để hủy cắt")
+    os.replace(bak, path)
+    return {"path": path, "duration": probe_duration(path), "cut": False}
+
+
+def mp3_cut_state(path: str) -> dict:
+    return {
+        "path": path,
+        "exists": os.path.isfile(path),
+        "cut": os.path.exists(mp3_backup_path(path)),
+        "duration": probe_duration(path) if os.path.isfile(path) else 0.0,
+    }
 
 
 AUDIO_FILTERS: dict[str, str] = {
@@ -64,10 +128,12 @@ def build_ffmpeg_cmd(
     extended: bool,
     has_orig_audio: bool,
     audio_filter: str = "none",
+    trim_sec: float = 0.0,
 ) -> list[str]:
     if audio_filter not in AUDIO_FILTERS:
         raise ValueError(f"Invalid audio_filter: {audio_filter}")
     af_extra = AUDIO_FILTERS[audio_filter]
+    src_seek = ["-ss", f"{trim_sec:.3f}"] if trim_sec and trim_sec > 0 else []
     cmd = [
         "ffmpeg", "-loglevel", "error", "-y",
         "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{out_w}x{out_h}", "-r", fps_str, "-i", "-",
@@ -77,7 +143,7 @@ def build_ffmpeg_cmd(
     if mp3_path:
         cmd.extend(["-i", mp3_path])
         if audio_mode == "mix" and has_orig_audio:
-            cmd.extend(["-i", inp_video, "-map", "0:v"])
+            cmd.extend([*src_seek, "-i", inp_video, "-map", "0:v"])
             tail = ",".join(p for p in (af_extra, fade_f) if p)
             cmd.extend([
                 "-filter_complex",
@@ -95,17 +161,17 @@ def build_ffmpeg_cmd(
         if extended:
             af_chain = ",".join(p for p in (af_extra, fade_f) if p)
             cmd.extend([
-                "-stream_loop", "-1", "-i", inp_video,
+                "-stream_loop", "-1", *src_seek, "-i", inp_video,
                 "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "192k",
                 "-af", af_chain, "-t", f"{target_dur:.3f}",
             ])
         elif af_extra:
             cmd.extend([
-                "-i", inp_video, "-map", "0:v", "-map", "1:a",
+                *src_seek, "-i", inp_video, "-map", "0:v", "-map", "1:a",
                 "-c:a", "aac", "-b:a", "192k", "-af", af_extra,
             ])
         else:
-            cmd.extend(["-i", inp_video, "-map", "0:v", "-map", "1:a", "-c:a", "copy"])
+            cmd.extend([*src_seek, "-i", inp_video, "-map", "0:v", "-map", "1:a", "-c:a", "copy"])
     else:
         cmd.extend(["-map", "0:v"])
 

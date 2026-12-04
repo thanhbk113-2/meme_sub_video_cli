@@ -38,6 +38,105 @@ def test_build_cli_args_validation():
         build_cli_args({"audio_filter": "robot"})
 
 
+def test_build_cli_args_sync_flag():
+    assert build_cli_args({"mode": "full", "sync": True}) == ["--sync"]
+    assert build_cli_args({"mode": "only_a", "sync": True}) == ["--only-a"]
+    assert build_cli_args({"mode": "full", "sync": True, "mp3": "a.mp3", "skip_mp3": True}) == ["--skip-mp3"]
+
+
+def test_srt_read_and_save_roundtrip(tmp_path):
+    from meme_sub.web import read_srt_text, save_srt_text
+
+    path = tmp_path / "dich.srt"
+    path.write_text("1\n00:00:00,000 --> 00:00:02,000\nXin chào\n\n", encoding="utf-8")
+    data = read_srt_text(str(path))
+    assert "Xin chào" in data["text"]
+    save_srt_text(str(path), "1\n00:00:00,000 --> 00:00:02,000\nTạm biệt\n\n")
+    assert "Tạm biệt" in path.read_text(encoding="utf-8")
+    assert (tmp_path / "dich.srt.bak").is_file()
+    with pytest.raises((ValueError, FileNotFoundError)):
+        save_srt_text(str(tmp_path / "x.txt"), "x")
+
+
+def test_mp3_cut_and_uncut(tmp_path):
+    import subprocess
+
+    from meme_sub.audio_mux import cut_mp3_file, mp3_cut_state, uncut_mp3_file
+
+    mp3 = tmp_path / "bgm.mp3"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=3", str(mp3)],
+        check=True,
+    )
+    res = cut_mp3_file(str(mp3), 1.0, 2.0)
+    assert res["cut"] and 0.8 <= res["duration"] <= 1.4
+    assert mp3_cut_state(str(mp3))["cut"]
+    assert uncut_mp3_file(str(mp3))["cut"] is False
+    assert 2.8 <= mp3_cut_state(str(mp3))["duration"] <= 3.3
+    with pytest.raises(FileNotFoundError):
+        uncut_mp3_file(str(mp3))
+
+
+def test_sync_plan_and_preview(tmp_path):
+    import subprocess
+
+    from meme_sub.web import build_sync_preview, sync_plan
+
+    vid = tmp_path / "clip.mp4"
+    mp3 = tmp_path / "bgm.mp3"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-f", "lavfi",
+         "-i", "testsrc=size=320x240:rate=10:duration=6", "-c:v", "libx264",
+         "-pix_fmt", "yuv420p", str(vid)],
+        check=True,
+    )
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=2", str(mp3)],
+        check=True,
+    )
+    plan = sync_plan(str(vid), str(mp3))
+    assert plan["mode"] == "trim"
+    assert 3.5 <= plan["trim_sec"] <= 4.5
+
+    res = build_sync_preview(str(vid), str(mp3), str(tmp_path), max_seconds=1.5)
+    assert res["mode"] == "trim" and res["truncated"] is True
+    assert res["path"].endswith("sync_preview.mp4")
+    from meme_sub.probe import probe_duration
+
+    assert 1.0 <= probe_duration(res["path"]) <= 2.2
+
+    with pytest.raises(FileNotFoundError):
+        build_sync_preview(str(vid), str(tmp_path / "missing.mp3"), str(tmp_path))
+
+
+def test_download_kind_routing(tmp_path):
+    from meme_sub.fetch_audio import download_from_link, download_video_from_bilibili
+
+    with pytest.raises(ValueError, match="TikTok"):
+        download_from_link("https://www.bilibili.com/video/BV1xx411c7mD", str(tmp_path))
+    with pytest.raises(ValueError, match="Bilibili"):
+        download_video_from_bilibili("https://www.tiktok.com/@a/video/1", str(tmp_path))
+    with pytest.raises(ValueError, match="Thiếu link"):
+        download_video_from_bilibili("", str(tmp_path))
+
+
+def test_bili_cookie_state_roundtrip(tmp_path, monkeypatch):
+    from meme_sub import fetch_audio as fa
+
+    cookie_file = tmp_path / "bili_cookie.txt"
+    monkeypatch.setattr(fa, "_COOKIE_FILE", str(cookie_file))
+    monkeypatch.setattr(fa, "_guest_cookie", "buvid3=guest; buvid4=guest4")
+    monkeypatch.delenv("BILI_COOKIE", raising=False)
+    assert fa.bili_account_state()["logged_in"] is False
+    assert "SESSDATA=" in fa._normalize_cookie("abc123")
+    fa.set_bili_cookie("abc123")
+    assert fa.bili_account_state()["logged_in"] is True
+    assert cookie_file.read_text(encoding="utf-8") == "abc123"
+    fa.set_bili_cookie("")
+    assert fa.bili_account_state()["logged_in"] is False
+    assert not cookie_file.exists()
+
+
 def test_web_server_static_scan_and_media(tmp_path):
     import cv2
     import numpy as np

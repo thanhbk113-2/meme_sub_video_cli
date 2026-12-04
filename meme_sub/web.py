@@ -17,6 +17,16 @@ from urllib.parse import parse_qs, urlparse
 
 import cv2
 
+from .audio_mux import cut_mp3_file, mp3_cut_state, uncut_mp3_file
+from .fetch_audio import (
+    download_from_link,
+    download_video_from_bilibili,
+    set_bili_cookie,
+    verify_bili_cookie,
+    bili_account_state,
+)
+from .probe import probe_duration
+
 UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web_ui")
 ALLOWED_MEDIA_EXTS = {".png", ".jpg", ".jpeg", ".mp4", ".srt", ".mp3"}
 _DONE_RE = re.compile(r"^DONE -> (.+?) \(\d+x\d+,")
@@ -130,6 +140,8 @@ def build_cli_args(data: dict) -> list[str]:
 
     if data.get("preview_only"):
         args.append("--preview-only")
+    if data.get("sync") and mode != "only_a" and not skip_mp3:
+        args.append("--sync")
     return args
 
 
@@ -151,6 +163,144 @@ def scan_workspace(target_dir: str) -> dict:
         elif ext == ".mp3":
             files["mp3"].append(name)
     return {"dir": d, "files": files}
+
+
+def _resolve_path(path: str, default_dir: str) -> str:
+    raw = (path or "").strip()
+    if not raw:
+        raise ValueError("Thiếu đường dẫn")
+    return os.path.abspath(raw if os.path.isabs(raw) else os.path.join(default_dir, raw))
+
+
+def read_srt_text(path: str) -> dict:
+    """Read an SRT file for the browser editor, normalising encoding/BOM."""
+    if not os.path.isfile(path):
+        raise FileNotFoundError(f"File not found: {path}")
+    raw = open(path, "rb").read()
+    for enc in ("utf-8-sig", "utf-8", "cp1258", "cp1252", "latin-1"):
+        try:
+            return {"path": path, "text": raw.decode(enc), "encoding": enc, "size": len(raw)}
+        except UnicodeDecodeError:
+            continue
+    return {"path": path, "text": raw.decode("utf-8", "replace"), "encoding": "utf-8-replace", "size": len(raw)}
+
+
+def save_srt_text(path: str, text: str) -> dict:
+    """Write SRT text back as UTF-8, keeping a .bak of the previous content."""
+    if not os.path.isfile(path):
+        raise FileNotFoundError(f"File not found: {path}")
+    if not path.lower().endswith(".srt"):
+        raise ValueError("Chỉ cho phép ghi file .srt")
+    bak = path + ".bak"
+    if not os.path.exists(bak):
+        import shutil
+
+        shutil.copy2(path, bak)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text.replace("\r\n", "\n"))
+    return {"path": path, "saved": True, "size": os.path.getsize(path)}
+
+
+def open_in_notepad(path: str) -> dict:
+    """Open the SRT in the native Notepad app so the user can edit and save."""
+    if not os.path.isfile(path):
+        raise FileNotFoundError(f"File not found: {path}")
+    if sys.platform.startswith("win"):
+        subprocess.Popen(["notepad.exe", path])
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", "-t", path])
+    else:
+        subprocess.Popen(["xdg-open", path])
+    return {"path": path, "opened": True}
+
+
+def sync_plan(video_path: str, mp3_path: str) -> dict:
+    """Compute how --sync will align the video with the MP3."""
+    if not os.path.isfile(video_path):
+        raise FileNotFoundError(f"Video not found: {video_path}")
+    if not mp3_path or not os.path.isfile(mp3_path):
+        raise FileNotFoundError("Cần chọn file MP3 để xem trước đồng bộ")
+
+    cap = cv2.VideoCapture(video_path)
+    try:
+        fps = float(cap.get(cv2.CAP_PROP_FPS) or 30.0) or 30.0
+    finally:
+        cap.release()
+    video_dur = probe_duration(video_path)
+    mp3_dur = probe_duration(mp3_path)
+
+    trim_sec = 0.0
+    mode = "unchanged"
+    if mp3_dur > 0 and video_dur > mp3_dur + (1.0 / fps):
+        trim_sec = video_dur - mp3_dur
+        mode = "trim"
+    elif mp3_dur > video_dur + (1.0 / fps):
+        mode = "extend"
+
+    target_dur = mp3_dur if mp3_dur > 0 else video_dur
+    return {
+        "mode": mode,
+        "video_duration": round(video_dur, 3),
+        "mp3_duration": round(mp3_dur, 3),
+        "trim_sec": round(trim_sec, 3),
+        "target_duration": round(target_dur, 3),
+        "fps": round(fps, 3),
+    }
+
+
+def build_sync_preview(
+    video_path: str, mp3_path: str, work_dir: str, max_seconds: float = 60.0
+) -> dict:
+    """Render a low-res MP4 preview of the synced (trimmed/extended) video."""
+    plan = sync_plan(video_path, mp3_path)
+    if plan["target_duration"] <= 0:
+        raise ValueError("Không xác định được độ dài video/MP3")
+
+    work_dir = os.path.abspath(work_dir or os.getcwd())
+    preview_dir = os.path.join(work_dir, ".meme_sub_preview")
+    os.makedirs(preview_dir, exist_ok=True)
+    out = os.path.join(preview_dir, "sync_preview.mp4")
+    if os.path.exists(out):
+        os.remove(out)
+
+    limit = min(plan["target_duration"], max(0.5, float(max_seconds)))
+    if plan["mode"] == "trim":
+        cmd = [
+            "ffmpeg", "-loglevel", "error", "-y",
+            "-ss", f"{plan['trim_sec']:.3f}", "-i", video_path,
+            "-i", mp3_path,
+            "-map", "0:v:0", "-map", "1:a:0",
+        ]
+    elif plan["mode"] == "extend":
+        cmd = [
+            "ffmpeg", "-loglevel", "error", "-y",
+            "-stream_loop", "-1", "-i", video_path,
+            "-i", mp3_path,
+            "-map", "0:v:0", "-map", "1:a:0",
+        ]
+    else:
+        cmd = [
+            "ffmpeg", "-loglevel", "error", "-y",
+            "-i", video_path, "-i", mp3_path,
+            "-map", "0:v:0", "-map", "1:a:0",
+        ]
+    cmd += [
+        "-t", f"{limit:.3f}",
+        "-vf", "scale=480:-2",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "128k",
+        "-movflags", "+faststart", out,
+    ]
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0 or not os.path.isfile(out):
+        raise RuntimeError("ffmpeg không dựng được preview: " + (r.stderr.strip()[-400:] or "lỗi"))
+
+    return {
+        **plan,
+        "path": out,
+        "preview_seconds": round(limit, 3),
+        "truncated": plan["target_duration"] > limit,
+    }
 
 
 def extract_video_frame(video_path: str, time_sec: float = 0.0) -> dict:
@@ -397,6 +547,30 @@ class WebHandler(BaseHTTPRequestHandler):
             except Exception as exc:
                 self._send_json({"error": str(exc)}, 400)
             return
+        if parsed.path == "/api/srt":
+            try:
+                p = _resolve_path(qs.get("path", [""])[0], self.default_dir)
+                self._send_json(read_srt_text(p))
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 400)
+            return
+        if parsed.path == "/api/mp3-state":
+            try:
+                p = _resolve_path(qs.get("path", [""])[0], self.default_dir)
+                self._send_json(mp3_cut_state(p))
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 400)
+            return
+        if parsed.path == "/api/bili-account":
+            self._send_json(bili_account_state())
+            return
+        if parsed.path == "/api/duration":
+            try:
+                p = _resolve_path(qs.get("path", [""])[0], self.default_dir)
+                self._send_json({"path": p, "duration": probe_duration(p)})
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 400)
+            return
         self.send_error(HTTPStatus.NOT_FOUND)
 
     def do_POST(self) -> None:
@@ -405,6 +579,91 @@ class WebHandler(BaseHTTPRequestHandler):
             data = self._read_json()
         except Exception as exc:
             self._send_json({"error": f"Invalid JSON: {exc}"}, 400)
+            return
+
+        if parsed.path == "/api/sync-preview":
+            try:
+                work_dir = os.path.abspath(data.get("dir") or self.default_dir)
+                video = _resolve_path(data.get("video") or "videodich.mp4", work_dir)
+                if not (data.get("mp3") or "").strip():
+                    raise ValueError("Chọn file MP3 trước khi xem trước đồng bộ")
+                mp3 = _resolve_path(data.get("mp3", ""), work_dir)
+                max_sec = float(data.get("max_seconds") or 0)
+                if max_sec <= 0:
+                    max_sec = max(1.0, sync_plan(video, mp3)["target_duration"])
+                self._send_json(build_sync_preview(video, mp3, work_dir, max_sec))
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 400)
+            return
+
+        if parsed.path == "/api/bili-cookie":
+            try:
+                if not isinstance(data, dict):
+                    raise ValueError("Payload không hợp lệ")
+                cookie = data.get("cookie", "")
+                state = verify_bili_cookie(cookie)
+                if cookie.strip() and not state["logged_in"]:
+                    self._send_json(
+                        {"error": "Cookie không hợp lệ hoặc đã hết hạn (cần SESSDATA còn sống).", **state},
+                        400,
+                    )
+                    return
+                set_bili_cookie(cookie)
+                self._send_json(state)
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 400)
+            return
+
+        if parsed.path == "/api/srt-save":
+            try:
+                p = _resolve_path(data.get("path", ""), self.default_dir)
+                self._send_json(save_srt_text(p, data.get("text", "")))
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 400)
+            return
+
+        if parsed.path == "/api/notepad":
+            try:
+                p = _resolve_path(data.get("path", ""), self.default_dir)
+                self._send_json(open_in_notepad(p))
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 400)
+            return
+
+        if parsed.path == "/api/mp3-cut":
+            try:
+                p = _resolve_path(data.get("path", ""), self.default_dir)
+                self._send_json(cut_mp3_file(p, float(data.get("start", 0)), float(data.get("end", 0))))
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 400)
+            return
+
+        if parsed.path == "/api/mp3-uncut":
+            try:
+                p = _resolve_path(data.get("path", ""), self.default_dir)
+                self._send_json(uncut_mp3_file(p))
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 400)
+            return
+
+        if parsed.path == "/api/download":
+            try:
+                work_dir = os.path.abspath(data.get("dir") or self.default_dir)
+                kind = (data.get("kind") or "mp3").strip().lower()
+                if kind == "video":
+                    res = download_video_from_bilibili(
+                        data.get("url", ""),
+                        work_dir,
+                        data.get("name") or None,
+                        data.get("cookie") or None,
+                    )
+                elif kind == "mp3":
+                    res = download_from_link(data.get("url", ""), work_dir, data.get("name") or None)
+                else:
+                    raise ValueError(f"Loại tải không hỗ trợ: {kind}")
+                self._send_json(res)
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 400)
             return
 
         if parsed.path == "/api/run":
