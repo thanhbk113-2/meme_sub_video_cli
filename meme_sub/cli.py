@@ -384,7 +384,7 @@ def main(argv: list[str] | None = None) -> None:
                 for s, e, nb, nc, nl in match_diag:
                     flag = "ok" if nb == nc else "LỆCH"
                     bad += nb != nc
-                    print(f"[dry-run] {s/fps:6.2f}-{e/fps:6.2f}s boxes={nb} cues={nc} labels={nl} {flag}", flush=True)
+                    print(f"[dry-run] {(s-1)/fps:6.2f}-{e/fps:6.2f}s boxes={nb} cues={nc} labels={nl} {flag}", flush=True)
                 print(f"[dry-run] lệch boxes/cues: {bad}/{len(match_diag)} subsegment", flush=True)
                 return
             title_orig = detect_title_box(src_dir, H, W)

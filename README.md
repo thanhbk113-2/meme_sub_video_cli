@@ -179,14 +179,18 @@ python -m meme_sub.web
 Trong giao diện có sẵn:
 
 - **Tải video từ link** (dưới ô `--video`): dán link Bilibili (`BV…`, `b23.tv`, có `?p=` cho video nhiều phần) → tải MP4 có tiếng và tự điền vào ô video. Tải lại cùng video sẽ ghi đè file cũ (không tạo `_2`, `_3`). Nếu video cần tài khoản (chất lượng cao / video giới hạn), dán `SESSDATA` hoặc cả chuỗi cookie Bilibili vào ô cookie rồi bấm **Lưu cookie** (lưu tại `~/.meme_sub/bili_cookie.txt`); bấm **Xóa** để quay lại cookie khách.
-- **Tải MP3 từ link**: chỉ nhận link TikTok (qua tikwm), lưu `.mp3` vào thư mục làm việc.
+- **Tải MP3 từ link**: chỉ nhận link TikTok (qua tikwm), lưu `.mp3` vào `<dir>/.meme_sub_files/downloads/`.
 - **Cắt MP3**: cắt/hủy cắt file MP3 theo giây (giữ bản gốc `.bak`), nghe thử ngay trong trình duyệt; tích `--sync` để cắt đầu video cho khớp độ dài MP3.
 - **Xem trước đồng bộ**: khi đã chọn MP3 và tích `--sync`, bấm **Dựng preview** để xem trước đoạn đã cắt/lặp (480p, mặc định 60 giây đầu; tích **Toàn bộ độ dài** để dựng hết, chậm hơn). Preview lưu tại `<dir>/.meme_sub_preview/sync_preview.mp4`.
-- **Sửa SRT**: đọc/sửa/lưu `dich.srt` và `loinhac.srt` (tự tạo `.bak`, mở được bằng Notepad).
+- **Sửa SRT**: đọc/sửa/lưu `dich.srt` và `loinhac.srt` (tự tạo `.bak` trong `.meme_sub_files/backups/` cạnh file nguồn, mở được bằng Notepad).
+- **Chạy thử (`--dry-run`)**: in số hộp thoại trắng (`boxes`), cue thoại SRT (`cues`) và cue chỉ có nhãn (`labels`) theo từng đoạn, rồi dừng trước tạo ảnh/MP4. `LỆCH` nghĩa là số hộp và cue khác nhau; `ok` chỉ xác nhận số lượng, không xác nhận nội dung hay nhân vật. Vẫn cần tách khung và đủ dung lượng ổ đĩa. Chỉ dùng khi bật Bước A, không kết hợp `--skip-a`; nếu tích cả `--preview-only`, dry-run dừng trước khi xuất PNG.
+- **Xóa file tải & sao lưu**: chỉ xóa `.meme_sub_files/` sau xác nhận; không cho xóa khi CLI đang chạy.
 
 > Lưu ý: máy cần `ffmpeg` trong `PATH` để tải/ghép MP4 và MP3.
 
 ### Đầu ra
+
+Mặc định xuất cạnh video nguồn; riêng video tải trong `.meme_sub_files/downloads/` xuất về thư mục làm việc. Không đặt `--out-dir` bên trong `.meme_sub_files/` vì đây là thư mục dành cho nút dọn rác.
 
 - Video: `<tên_video>[_vietsub][_lyrics][_nhac][_sweet][_1x1].mp4` (hoặc `_xoa_loi` / `_xoa_logo` khi chỉ chạy làm sạch; `_out` nếu mọi bước làm sạch/chữ/lọc/tỷ lệ đều tắt).
 - SRT thoại khớp video cuối (chỉ xuất khi chạy bước A và không bật `--preview-only`): `<tên_video>_vietsub.srt` (tự đổi thành `<tên_video>_vietsub_out.srt` nếu trùng đường dẫn với file đầu vào, không bao giờ ghi đè SRT nguồn).
@@ -218,16 +222,18 @@ Trong giao diện có sẵn:
 | `--lyric-box`                             | `X0 Y0 X1 Y1`                              | tự dò          | Chỉ định tay vùng lời nhạc cũ cần xóa                                           |
 | `--labels`                                | `"Tên1, Tên2"`                             | tắt            | Gán tên trái→phải cho nhãn vàng không thoại                                     |
 | `--preview-only`                          | flag                                       | tắt            | Xuất ảnh PNG kiểm tra nhanh                                                     |
+| `--dry-run`                              | flag                                       | tắt            | In số hộp trắng/cue từng đoạn rồi dừng trước render (cần Bước A)                 |
 | `--keep-old-outputs`                      | flag                                       | tắt            | Giữ các bản xuất cũ của cùng video (mặc định tự xóa, chỉ giữ bản mới nhất)      |
 
 ---
 
 ## 5. Lỗi thường gặp
 
+- **`Không đủ dung lượng` / `No space left on device`**: rawvideo tách khung lớn hơn MP4 nén nhiều lần. Ước tính `số_khung × rộng × cao × 3` byte; video 1440×1080, 839 khung cần khoảng 3,65 GiB chưa kể dự phòng và các bước sau. Công cụ kiểm tra chỗ trống trước giải mã, báo dung lượng cần/còn và xóa rawvideo dở nếu FFmpeg thất bại. Giải phóng ổ đĩa hoặc đặt `TEMP`/`TMP` sang ổ còn trống rồi khởi động lại ứng dụng khi dữ liệu tạm dùng thư mục hệ thống.
 - **`Missing required dich.srt`**: thiếu `dich.srt` trong thư mục; bổ sung file hoặc thêm `--skip-a`.
 - **`Font ... missing Vietnamese glyphs`**: font thiếu dấu tiếng Việt; kiểm tra lại `segoeuib.ttf` và `arialbd.ttf` trong `C:\Windows\Fonts\`.
 - **`[WARN] cv2.xphoto missing`**: máy đang cài `opencv-python` thường thay vì `opencv-contrib-python`; chạy `pip uninstall -y opencv-python && pip install opencv-contrib-python` để dùng `SHIFTMAP` khi xóa logo Bilibili trên nền nhiều chi tiết.
-- **`[WARN] Seg ... white boxes vs SRT cues`**: số câu thoại trong `dich.srt` tại mốc đó khác số hộp chữ trắng dò được trên khung; kiểm tra lại mốc thời gian hoặc thứ tự trái→phải trong `dich.srt`.
+- **`[WARN] Seg ... white boxes vs SRT cues`**: bộ khớp chia đoạn tại mốc cue SRT để tránh mất thoại ngắn trong cảnh dài; vẫn cần mốc SRT bám đúng lúc chữ xuất hiện/thay đổi, không làm tròn giây máy móc. Cảnh có chữ thay đổi bên trong một cue cũng có thể bị dò thiếu hộp. Cụ thể, số câu thoại trong `dich.srt` tại mốc đó khác số hộp chữ trắng dò được trên khung; kiểm tra lại mốc thời gian hoặc thứ tự trái→phải trong `dich.srt`.
 - **Chạy kiểm tra tự động**: `python -m pytest`
 
 
@@ -236,3 +242,10 @@ Trong giao diện có sẵn:
 File tải mới từ Bilibili/TikTok nằm trong `.meme_sub_files/downloads/` của thư mục làm việc. Bản sao lưu mới khi sửa SRT hoặc cắt MP3 nằm trong `.meme_sub_files/backups/`. Video và SRT kết quả mặc định vẫn xuất ra thư mục làm việc, không nằm trong thư mục dọn rác.
 
 Nút **Xóa file tải & sao lưu** yêu cầu xác nhận rồi xóa riêng `.meme_sub_files/`; bị chặn khi CLI đang chạy. Xóa là vĩnh viễn: mất file tải và khả năng khôi phục từ bản sao lưu. File cũ ở ngoài thư mục này giữ nguyên; bản sao lưu MP3 cũ vẫn dùng được để hủy cắt.
+
+
+### Dung lượng cache và dữ liệu tạm
+
+- Cache khung ở `<thư_mục_video>/.meme_sub_cache/`, mặc định chỉ bật khi rawvideo ước tính không quá 2048 MiB. Biến môi trường `MEME_SUB_FRAME_CACHE_MB=0` tắt cache lâu dài nhưng không loại bỏ nhu cầu tách khung tạm.
+- Dữ liệu xử lý tạm dùng thư mục `meme_sub_*` trong thư mục TEMP hệ thống và được dọn khi CLI thoát bình thường hoặc qua xử lý lỗi; tiến trình bị ngắt cưỡng bức có thể để lại dữ liệu. Chỉ dọn các thư mục này sau khi dừng xử lý video.
+- Nút **Xóa file tải & sao lưu** không dọn TEMP hoặc cache ngoài `.meme_sub_files/`. Không xóa toàn bộ thư mục TEMP khi ứng dụng khác đang chạy.

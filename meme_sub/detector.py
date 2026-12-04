@@ -217,7 +217,7 @@ def match_cues_to_subsegments(
     fps: float,
     dialog_cues: list[tuple[float, float, str | None, str]],
     main_dur: float,
-    total_subsegments: list[tuple[int, int, int]] | None = None,
+    total_subsegments: list[tuple[int, int, int, int, int]] | None = None,
     extra_labels: list[str] | None = None,
     diag: list[tuple[int, int, int, int, int]] | None = None,
 ) -> list[tuple[int, int, int, list[tuple[str, tuple[int, int, int, int], str, str | None]]]]:
@@ -226,10 +226,23 @@ def match_cues_to_subsegments(
     Supports label-only `[Role]` cues, `--labels`, and 2D role tracking across stacked characters.
     """
     base_cache = {}
-    for s, e, si in subsegments:
-        base_cache[(s, e)] = detect_subsegment_boxes(frames_dir, s, e, H)
-
     work_subs = total_subsegments if total_subsegments is not None else [(s, e, s, e, si) for s, e, si in subsegments]
+    # Cue changes must not disappear inside a long visually stable segment.
+    boundaries = {int(round(t * fps)) + 1 for cue in dialog_cues for t in cue[:2]}
+    cue_end = max((cue[1] for cue in dialog_cues), default=0.0)
+    if main_dur > 0 and work_subs:
+        for loop in range(1, int(work_subs[-1][1] / fps / main_dur) + 1):
+            boundaries.update(
+                int(round((t + loop * main_dur) * fps)) + 1
+                for cue in dialog_cues for t in cue[:2]
+                if 0 <= t <= main_dur and t + loop * main_dur >= cue_end
+            )
+    refined = []
+    for s, e, orig_s, orig_e, si in work_subs:
+        cuts = [s, *sorted(b for b in boundaries if s < b <= e), e + 1]
+        for a, b in zip(cuts, cuts[1:]):
+            refined.append((a, b - 1, orig_s + a - s, orig_s + b - s - 1, si))
+    work_subs = refined
     warned_loop_wrap = False
     role_by_pos: list[tuple[float, float, str]] = []
     matched_segs = []
@@ -252,9 +265,7 @@ def match_cues_to_subsegments(
 
         pair = base_cache.get((orig_s, orig_e))
         if pair is None:
-            pair = next((v for (bs, be), v in base_cache.items() if bs <= orig_s and orig_e <= be), None)
-            if pair is None:
-                pair = detect_subsegment_boxes(frames_dir, orig_s, orig_e, H)
+            pair = detect_subsegment_boxes(frames_dir, orig_s, orig_e, H)
             base_cache[(orig_s, orig_e)] = pair
         w_boxes, y_boxes = pair
         speech_cues = [c for c in cues_here if c[3]]

@@ -413,3 +413,31 @@ def test_extract_frames_removes_partial_data(tmp_path, monkeypatch):
         probe.extract_frames("video.mp4", str(raw_dir))
     assert not (raw_dir / "frames.bgr").exists()
     assert not (raw_dir / "frames.json").exists()
+
+
+def test_matching_splits_long_segments_at_cue_boundaries(monkeypatch):
+    import meme_sub.detector as detector
+    calls = []
+    def boxes(directory, start, end, height):
+        calls.append((start, end))
+        count = 3 if end <= 20 else 2
+        return [(10 + i * 100, 200, 70 + i * 100, 230) for i in range(count)], []
+    monkeypatch.setattr(detector, "detect_subsegment_boxes", boxes)
+    cues = [(0, 2, str(i), "first") for i in range(3)]
+    cues += [(2, 4, str(i), "second") for i in range(2)]
+    diag = []
+    result = detector.match_cues_to_subsegments([(1, 40, 0)], "unused", 720, 10, cues, 4, diag=diag)
+    assert [(s, e) for s, e, _, _ in result] == [(1, 20), (21, 40)]
+    assert [(nb, nc) for _, _, nb, nc, _ in diag] == [(3, 3), (2, 2)]
+    assert (1, 20) in calls and (21, 40) in calls
+
+
+def test_matching_splits_extended_tail_at_output_cue_boundaries(monkeypatch):
+    import meme_sub.detector as detector
+    monkeypatch.setattr(detector, "detect_subsegment_boxes", lambda *args: ([(10, 200, 70, 230)], []))
+    cues = [(0, 2, "A", "first"), (2, 4, "A", "second"), (4, 5, "A", "third")]
+    result = detector.match_cues_to_subsegments(
+        [(1, 40, 0)], "unused", 720, 10, cues, 4,
+        total_subsegments=[(1, 40, 1, 40, 0), (41, 50, 1, 10, 0)])
+    assert [(s, e) for s, e, _, _ in result] == [(1, 20), (21, 40), (41, 50)]
+    assert result[-1][3][0][2] == "third"
