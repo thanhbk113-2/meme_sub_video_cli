@@ -10,7 +10,7 @@ xóa logo Bilibili tĩnh (nếu có) → xóa lời nhạc cũ → chèn bong b�
   │
   ├─► [1/5] Tách khung gốc (FFmpeg passthrough) + dò cắt cảnh, lặp cảnh, CapCut endcard
   ├─► [2/5] Bước E: Tự dò & xóa logo góc tĩnh (bỏ qua nếu --only-a)
-  ├─► [3/5] Bước C: Quét lời hồng cũ & chọn khung tham chiếu sạch từng cảnh (bỏ qua nếu --only-a)
+  ├─► [3/5] Bước C: Quét lời cũ (hồng / trắng viền xanh dương) & chọn khung tham chiếu sạch từng cảnh (bỏ qua nếu --only-a)
   ├─► Tính lịch khung B3: giữ nguyên, cắt (--loop-mode cut), hoặc lặp phần chính + giữ endcard (--loop-mode extend)
   ├─► [4/5] Bước A & B: Khớp dich.srt (trái→phải) + dàn bong bóng không đè + tạo sprite lời neon
   │
@@ -93,7 +93,7 @@ QUY TẮC BẮT BUỘC ĐỂ KHỚP ĐÚNG CODE `meme_sub`:
 4. CHỈ tạo cue cho các hộp CHỮ TRẮNG VIỀN ĐEN ở vùng thân nhân vật. TUYỆT ĐỐI KHÔNG tạo cue cho:
    - Tiêu đề vàng trên đỉnh khung hình (đã nằm ở Cue #1).
    - Nhãn tên màu vàng dưới chân nhân vật (CLI tự ghép từ `[Tên vai]`).
-   - Dòng lời nhạc màu hồng ở phía trên (thuộc `loinhac.srt`).
+   - Dòng lời nhạc màu hồng hoặc trắng viền xanh dương ở phía trên (thuộc `loinhac.srt`).
 5. THỨ TỰ TRÁI → PHẢI (rất quan trọng): Trong cùng một đoạn thời gian có nhiều nhân vật cùng nói, các cue có cùng mốc `t0 --> t1` PHẢI viết đúng theo thứ tự vị trí chữ gốc từ TRÁI sang PHẢI trên khung hình (nếu ngang nhau thì từ trên xuống dưới). Số cue tại mỗi đoạn phải khớp đúng số cụm chữ trắng xuất hiện.
 6. ĐỘ DÀI THOẠI: Viết tự nhiên, hài hước, ngắn gọn (khoảng 5–12 từ/câu, tối đa 2–3 dòng ngắn) để bong bóng không phình to đè nhau hoặc tràn lên vùng lời nhạc phía trên.
 7. NỘI DUNG:
@@ -129,6 +129,15 @@ python -m meme_sub.cli --skip-a --ratio 1x1
 python -m meme_sub.cli --only-a
 ```
 
+### Giao diện Web local (`meme_sub.web`)
+
+Mở giao diện HTML/CSS/JS local (chỉ dùng Python chuẩn, không cài thêm thư viện) để chọn preset, tua/phát video kéo thả 4 góc chọn vùng xóa lời/logo và xem trước kết quả:
+
+```bash
+python -m meme_sub.web
+# Tùy chọn: python -m meme_sub.web --dir . --port 8765 --no-open
+```
+
 ### Đầu ra
 
 - Video: `<tên_video>[_vietsub][_lyrics][_nhac][_1x1].mp4` (hoặc `_xoa_loi` / `_xoa_logo` khi chỉ chạy làm sạch; `_out` nếu mọi bước làm sạch/chữ/tỷ lệ đều tắt).
@@ -143,6 +152,7 @@ python -m meme_sub.cli --only-a
 | :---------------------------------------- | :----------------------------------------- | :------------- | :-------------------------------------- |
 | `--dir`                                   | đường dẫn                                  | `.`            | Thư mục chứa file nguồn                 |
 | `--video`, `--dich`, `--loinhac`, `--mp3` | đường dẫn                                  | tự dò          | Chỉ định từng file nguồn riêng          |
+| `--skip-mp3`                              | flag                                       | tắt            | Bỏ qua ghép `nhac.mp3` / nhạc nền B3    |
 | `--out-dir`                               | đường dẫn                                  | cùng video     | Thư mục lưu file xuất                   |
 | `--skip-a`                                | flag                                       | tắt            | Bỏ qua bước A (không cần `dich.srt`; xung đột với `--only-a`) |
 | `--only-a`                                | flag                                       | tắt            | Chỉ chạy bước A (bỏ E, C, `loinhac.srt` và `nhac.mp3`; xung đột với `--skip-a`) |
@@ -154,6 +164,7 @@ python -m meme_sub.cli --only-a
 | `--lyric-style`                           | `zh_vi`, `vi_only`                         | `zh_vi`        | Hiện Trung + Việt hoặc chỉ Việt IN HOA  |
 | `--audio-mode`                            | `replace`, `mix`                           | `replace`      | Thay hẳn âm gốc hay trộn (18% âm gốc)   |
 | `--box`                                   | `X0 Y0 X1 Y1`                              | tự dò          | Chỉ định tay vùng logo Bilibili cần xóa |
+| `--lyric-box`                             | `X0 Y0 X1 Y1`                              | tự dò          | Chỉ định tay vùng lời nhạc cũ cần xóa   |
 | `--preview-only`                          | flag                                       | tắt            | Xuất ảnh PNG kiểm tra nhanh             |
 
 ---
