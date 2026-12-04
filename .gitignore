@@ -18,6 +18,12 @@ _test_out/
 *.mp3
 *.wav
 *.zip
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.tar.gz
+*.rar
 token-con-lai.png
 
 # OS
