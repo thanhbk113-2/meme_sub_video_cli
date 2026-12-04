@@ -3,6 +3,7 @@ import math
 import os
 import subprocess
 from .probe import probe_duration
+from .managed_files import backup_path, existing_backup
 
 
 def compute_schedule(
@@ -43,7 +44,7 @@ def compute_schedule(
 
 def mp3_backup_path(path: str) -> str:
     """Sidecar backup used so cut MP3 can be undone at any time."""
-    return path + ".bak"
+    return existing_backup(path)
 
 
 def cut_mp3_file(path: str, start: float, end: float) -> dict:
@@ -62,6 +63,7 @@ def cut_mp3_file(path: str, start: float, end: float) -> dict:
 
     bak = mp3_backup_path(path)
     if not os.path.exists(bak):
+        bak = backup_path(path)
         import shutil
 
         shutil.copy2(path, bak)

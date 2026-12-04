@@ -816,3 +816,26 @@ scanDir();
 syncUi();
 refreshBiliAccount();
 pollStatus();
+
+$("btn-cleanup").addEventListener("click", async () => {
+  const dir = $("dir").value.trim() || ".";
+  if (!confirm(`Xóa vĩnh viễn thư mục ${dir}/.meme_sub_files?
+Bao gồm video/MP3 đã tải và bản sao lưu .bak. Không thể khôi phục sau khi xóa.`)) return;
+  const button = $("btn-cleanup");
+  button.disabled = true;
+  try {
+    for (const id of ["frame-video", "mp3-player", "sync-player"]) {
+      const player = $(id);
+      player.pause();
+      player.removeAttribute("src");
+      player.load();
+    }
+    const data = await postJson("/api/cleanup", { dir, confirmed: true });
+    $("log-box").textContent += `
+Đã xóa: ${data.path}`;
+  } catch (err) {
+    alert(err.message);
+  } finally {
+    button.disabled = false;
+  }
+});

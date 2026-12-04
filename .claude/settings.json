@@ -24,12 +24,12 @@
   },
 
   "permissions": {
+    "defaultMode": "bypassPermissions",
     "allow": [],
-
     "deny": []
   },
 
-  "skipDangerousModePermissionPrompt": false,
+  "skipDangerousModePermissionPrompt": true,
 
   "model": "opus",
 

@@ -53,7 +53,9 @@ def test_srt_read_and_save_roundtrip(tmp_path):
     assert "Xin chào" in data["text"]
     save_srt_text(str(path), "1\n00:00:00,000 --> 00:00:02,000\nTạm biệt\n\n")
     assert "Tạm biệt" in path.read_text(encoding="utf-8")
-    assert (tmp_path / "dich.srt.bak").is_file()
+    from meme_sub.managed_files import backup_path
+    from pathlib import Path
+    assert Path(backup_path(str(path))).is_file()
     with pytest.raises((ValueError, FileNotFoundError)):
         save_srt_text(str(tmp_path / "x.txt"), "x")
 
@@ -189,3 +191,73 @@ def test_web_server_static_scan_and_media(tmp_path):
 
 def test_build_cli_args_dry_run():
     assert build_cli_args({"mode": "full", "ratio": "keep", "dry_run": True}) == ["--dry-run"]
+
+
+def test_managed_files_cleanup_and_scan(tmp_path):
+    from pathlib import Path
+    from meme_sub.managed_files import backup_path, clear_managed_files, download_dir
+
+    source = tmp_path / "dich.srt"
+    source.write_text("original", encoding="utf-8")
+    output = tmp_path / "clip_vietsub.mp4"
+    output.write_bytes(b"output")
+    legacy = tmp_path / "old.mp3.bak"
+    legacy.write_bytes(b"legacy")
+    downloads = Path(download_dir(str(tmp_path)))
+    song = downloads / "song.mp3"
+    song.write_bytes(b"song")
+    backup = Path(backup_path(str(song)))
+    backup.write_bytes(b"original song")
+    assert backup.parent == tmp_path / ".meme_sub_files" / "backups"
+    assert scan_workspace(str(tmp_path))["files"]["mp3"] == [str(song.relative_to(tmp_path))]
+    clear_managed_files(str(tmp_path))
+    assert not (tmp_path / ".meme_sub_files").exists()
+    assert source.exists() and output.exists() and legacy.exists()
+    clear_managed_files(str(tmp_path))
+
+
+def test_managed_output_paths(tmp_path):
+    from pathlib import Path
+    from meme_sub.cli import build_output_paths
+    from meme_sub.managed_files import download_dir
+
+    video = str(Path(download_dir(str(tmp_path))) / "clip.mp4")
+    inp = {"video": video, "dich": None, "loinhac": None}
+    mp4, srt = build_output_paths(inp, False, False, True, False, False, "original", None)
+    assert Path(mp4).parent == tmp_path and Path(srt).parent == tmp_path
+    with pytest.raises(ValueError):
+        build_output_paths(inp, False, False, True, False, False, "original", str(tmp_path / ".meme_sub_files"))
+
+
+def test_cleanup_api_requires_confirmation_and_idle(tmp_path):
+    import urllib.error
+    import meme_sub.web as web
+    from meme_sub.managed_files import download_dir
+    from pathlib import Path
+
+    song = Path(download_dir(str(tmp_path))) / "song.mp3"
+    song.write_bytes(b"song")
+    srv = create_server("127.0.0.1", 0, str(tmp_path))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_address[1]}/api/cleanup"
+    def post(payload):
+        return urllib.request.urlopen(urllib.request.Request(url, json.dumps(payload).encode(), {"Content-Type": "application/json"}))
+    try:
+        with pytest.raises(urllib.error.HTTPError) as exc:
+            post({})
+        assert exc.value.code == 400 and song.exists()
+        with web._STATE_LOCK:
+            web._STATE["running"] = True
+        with pytest.raises(urllib.error.HTTPError) as exc:
+            post({"confirmed": True})
+        assert exc.value.code == 409 and song.exists()
+        with web._STATE_LOCK:
+            web._STATE["running"] = False
+        with post({"confirmed": True}) as response:
+            assert json.load(response)["deleted"]
+        assert not song.exists()
+    finally:
+        with web._STATE_LOCK:
+            web._STATE["running"] = False
+        srv.shutdown()
+        srv.server_close()

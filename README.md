@@ -229,3 +229,10 @@ Trong giao diện có sẵn:
 - **`[WARN] cv2.xphoto missing`**: máy đang cài `opencv-python` thường thay vì `opencv-contrib-python`; chạy `pip uninstall -y opencv-python && pip install opencv-contrib-python` để dùng `SHIFTMAP` khi xóa logo Bilibili trên nền nhiều chi tiết.
 - **`[WARN] Seg ... white boxes vs SRT cues`**: số câu thoại trong `dich.srt` tại mốc đó khác số hộp chữ trắng dò được trên khung; kiểm tra lại mốc thời gian hoặc thứ tự trái→phải trong `dich.srt`.
 - **Chạy kiểm tra tự động**: `python -m pytest`
+
+
+### Dọn file tải và bản sao lưu
+
+File tải mới từ Bilibili/TikTok nằm trong `.meme_sub_files/downloads/` của thư mục làm việc. Bản sao lưu mới khi sửa SRT hoặc cắt MP3 nằm trong `.meme_sub_files/backups/`. Video và SRT kết quả mặc định vẫn xuất ra thư mục làm việc, không nằm trong thư mục dọn rác.
+
+Nút **Xóa file tải & sao lưu** yêu cầu xác nhận rồi xóa riêng `.meme_sub_files/`; bị chặn khi CLI đang chạy. Xóa là vĩnh viễn: mất file tải và khả năng khôi phục từ bản sao lưu. File cũ ở ngoài thư mục này giữ nguyên; bản sao lưu MP3 cũ vẫn dùng được để hủy cắt.

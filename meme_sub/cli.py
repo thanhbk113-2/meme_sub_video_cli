@@ -85,6 +85,11 @@ def build_output_paths(
 ) -> tuple[str, str]:
     stem = os.path.splitext(os.path.basename(inp["video"]))[0]
     target_dir = os.path.abspath(out_dir) if out_dir else os.path.dirname(inp["video"])
+    from .managed_files import MANAGED_DIR
+    if not out_dir and os.path.basename(target_dir) == "downloads" and os.path.basename(os.path.dirname(target_dir)) == MANAGED_DIR:
+        target_dir = os.path.dirname(os.path.dirname(target_dir))
+    if MANAGED_DIR in os.path.normpath(os.path.abspath(target_dir)).split(os.sep):
+        raise ValueError("Thư mục xuất không được nằm trong thư mục dọn rác")
     os.makedirs(target_dir, exist_ok=True)
     tags = []
     if do_a:

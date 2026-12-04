@@ -26,12 +26,14 @@ from .fetch_audio import (
     bili_account_state,
 )
 from .probe import probe_duration
+from .managed_files import backup_path, clear_managed_files, MANAGED_DIR
 
 UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web_ui")
 ALLOWED_MEDIA_EXTS = {".png", ".jpg", ".jpeg", ".mp4", ".srt", ".mp3"}
 _DONE_RE = re.compile(r"^DONE -> (.+?) \(\d+x\d+,")
 
 _STATE_LOCK = threading.Lock()
+_FILES_LOCK = threading.Lock()
 _STATE: dict = {
     "running": False,
     "proc": None,
@@ -164,6 +166,12 @@ def scan_workspace(target_dir: str) -> dict:
             files["srt"].append(name)
         elif ext == ".mp3":
             files["mp3"].append(name)
+    downloads = os.path.join(d, MANAGED_DIR, "downloads")
+    if os.path.isdir(downloads):
+        for name in sorted(os.listdir(downloads)):
+            ext = os.path.splitext(name)[1].lower().lstrip(".")
+            if ext in files and os.path.isfile(os.path.join(downloads, name)):
+                files[ext].append(os.path.join(MANAGED_DIR, "downloads", name))
     return {"dir": d, "files": files}
 
 
@@ -193,7 +201,7 @@ def save_srt_text(path: str, text: str) -> dict:
         raise FileNotFoundError(f"File not found: {path}")
     if not path.lower().endswith(".srt"):
         raise ValueError("Chỉ cho phép ghi file .srt")
-    bak = path + ".bak"
+    bak = backup_path(path)
     if not os.path.exists(bak):
         import shutil
 
@@ -576,11 +584,30 @@ class WebHandler(BaseHTTPRequestHandler):
         self.send_error(HTTPStatus.NOT_FOUND)
 
     def do_POST(self) -> None:
+        # Serialize file mutations so cleanup cannot race downloads or backup writes.
+        with _FILES_LOCK:
+            self._do_POST()
+
+    def _do_POST(self) -> None:
         parsed = urlparse(self.path)
         try:
             data = self._read_json()
         except Exception as exc:
             self._send_json({"error": f"Invalid JSON: {exc}"}, 400)
+            return
+
+        if parsed.path == "/api/cleanup":
+            try:
+                if data.get("confirmed") is not True:
+                    raise ValueError("Cần xác nhận trước khi xóa")
+                with _STATE_LOCK:
+                    if _STATE["running"]:
+                        self._send_json({"error": "Không thể xóa khi CLI đang chạy"}, 409)
+                        return
+                    result = clear_managed_files(data.get("dir") or self.default_dir)
+                self._send_json(result)
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 400)
             return
 
         if parsed.path == "/api/sync-preview":

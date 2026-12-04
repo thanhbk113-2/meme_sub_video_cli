@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import cv2
@@ -85,14 +86,36 @@ def extract_frames(video_path: str, frames_dir: str, start_sec: float = 0.0) -> 
     cap = cv2.VideoCapture(video_path)
     w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    fps = float(cap.get(cv2.CAP_PROP_FPS) or 0)
     cap.release()
     if w <= 0 or h <= 0:
         raise RuntimeError(f"Không đọc được kích thước video: {video_path}")
     raw = os.path.join(frames_dir, FRAME_BIN)
-    run_cmd([
-        "ffmpeg", "-loglevel", "error", "-y", *seek, "-i", video_path, "-an",
-        "-fps_mode", "passthrough", "-pix_fmt", "bgr24", "-f", "rawvideo", raw,
-    ])
+    remaining = max(0, frame_count - int(max(0.0, start_sec) * fps))
+    raw_bytes = remaining * w * h * 3
+    reserve = min(256 * 1024 * 1024, max(16 * 1024 * 1024, raw_bytes // 10))
+    required = raw_bytes + reserve
+    free = shutil.disk_usage(frames_dir).free
+    if free < required:
+        raise RuntimeError(
+            f"Không đủ dung lượng tách khung tại {frames_dir}: "
+            f"cần khoảng {required / 2**30:.2f} GiB (gồm {reserve / 2**20:.0f} MiB dự phòng), "
+            f"còn {free / 2**30:.2f} GiB. "
+            "Giải phóng dung lượng hoặc đặt TEMP/TMP sang ổ còn trống rồi khởi động lại ứng dụng."
+        )
+    meta_path = os.path.join(frames_dir, FRAME_META)
+    if os.path.isfile(meta_path):
+        os.remove(meta_path)
+    try:
+        run_cmd([
+            "ffmpeg", "-loglevel", "error", "-y", *seek, "-i", video_path, "-an",
+            "-fps_mode", "passthrough", "-pix_fmt", "bgr24", "-f", "rawvideo", raw,
+        ])
+    except Exception:
+        if os.path.isfile(raw):
+            os.remove(raw)
+        raise
     frame_bytes = w * h * 3
     n = os.path.getsize(raw) // frame_bytes
     st = os.stat(video_path)

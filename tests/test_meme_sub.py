@@ -365,3 +365,51 @@ def test_blend_layer_bbox_and_wipe():
     a = wipe_alpha(layer, 4, 6, t=0.5, t0=0.0, t1=2.0)
     assert a.shape == (2, 2)
     assert a.min() >= 0.0 and a.max() <= 1.0
+
+
+def test_extract_frames_checks_free_space(tmp_path, monkeypatch):
+    import meme_sub.probe as probe
+    from collections import namedtuple
+
+    class Capture:
+        def get(self, prop):
+            return {probe.cv2.CAP_PROP_FRAME_WIDTH: 1440,
+                    probe.cv2.CAP_PROP_FRAME_HEIGHT: 1080,
+                    probe.cv2.CAP_PROP_FRAME_COUNT: 839,
+                    probe.cv2.CAP_PROP_FPS: 30}.get(prop, 0)
+        def release(self):
+            pass
+
+    monkeypatch.setattr(probe.cv2, "VideoCapture", lambda _: Capture())
+    usage = namedtuple("usage", "total used free")
+    monkeypatch.setattr(probe.shutil, "disk_usage", lambda _: usage(10**10, 10**10 - 100, 100))
+    monkeypatch.setattr(probe, "run_cmd", lambda _: pytest.fail("FFmpeg must not start when disk is full"))
+    with pytest.raises(RuntimeError, match="Không đủ dung lượng"):
+        probe.extract_frames("video.mp4", str(tmp_path / "raw"))
+
+
+def test_extract_frames_removes_partial_data(tmp_path, monkeypatch):
+    import meme_sub.probe as probe
+    from collections import namedtuple
+
+    class Capture:
+        def get(self, prop):
+            return {probe.cv2.CAP_PROP_FRAME_WIDTH: 64,
+                    probe.cv2.CAP_PROP_FRAME_HEIGHT: 48,
+                    probe.cv2.CAP_PROP_FRAME_COUNT: 10,
+                    probe.cv2.CAP_PROP_FPS: 10}.get(prop, 0)
+        def release(self):
+            pass
+
+    monkeypatch.setattr(probe.cv2, "VideoCapture", lambda _: Capture())
+    usage = namedtuple("usage", "total used free")
+    monkeypatch.setattr(probe.shutil, "disk_usage", lambda _: usage(10**10, 0, 10**10))
+    raw_dir = tmp_path / "raw"
+    def fail(cmd):
+        (raw_dir / "frames.bgr").write_bytes(b"partial")
+        raise RuntimeError("FFmpeg failed")
+    monkeypatch.setattr(probe, "run_cmd", fail)
+    with pytest.raises(RuntimeError, match="FFmpeg failed"):
+        probe.extract_frames("video.mp4", str(raw_dir))
+    assert not (raw_dir / "frames.bgr").exists()
+    assert not (raw_dir / "frames.json").exists()

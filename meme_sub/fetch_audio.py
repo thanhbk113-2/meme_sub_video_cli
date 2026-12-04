@@ -6,6 +6,8 @@ import subprocess
 import urllib.parse
 import urllib.request
 
+from .managed_files import backup_path, download_dir
+
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36"
 _BILI_HEADERS = {"User-Agent": UA, "Referer": "https://www.bilibili.com/"}
 _BVID_RE = re.compile(r"BV[0-9A-Za-z]{10}")
@@ -330,7 +332,7 @@ def _fresh_target(work_dir: str, stem: str, ext: str) -> str:
         names = os.listdir(work_dir)
     except OSError:
         names = []
-    junk = [out + ".bak"]
+    junk = [out + ".bak", backup_path(out)]
     dups = [os.path.join(work_dir, name) for name in names if stale.match(name)]
     junk += dups + [p + ".bak" for p in dups]
     for path in junk:
@@ -350,7 +352,7 @@ def download_from_link(link: str, work_dir: str, dest_name: str | None = None) -
     if not _TIKTOK_RE.match(link):
         raise ValueError("Mục tải MP3 chỉ nhận link TikTok")
     info = resolve_tiktok(link)
-    work_dir = os.path.abspath(work_dir or ".")
+    work_dir = download_dir(work_dir or ".")
     os.makedirs(work_dir, exist_ok=True)
 
     stem = sanitize_name(dest_name) if dest_name else sanitize_name(info["title"])
@@ -382,7 +384,7 @@ def download_video_from_bilibili(
     if _TIKTOK_RE.match(link):
         raise ValueError("Mục tải video chỉ nhận link Bilibili")
     info = resolve_bilibili_dash(link, cookie)
-    work_dir = os.path.abspath(work_dir or ".")
+    work_dir = download_dir(work_dir or ".")
     os.makedirs(work_dir, exist_ok=True)
 
     stem = sanitize_name(dest_name or info["title"], fallback="bilibili_video")
