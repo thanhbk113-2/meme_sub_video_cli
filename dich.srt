@@ -3,65 +3,73 @@
 Khi bạn và bạn thân hát khác phong cách
 
 2
+00:00:00,000 --> 00:00:24,800
+[Bạn thân]
+
+3
+00:00:00,000 --> 00:00:24,800
+[Bạn]
+
+4
 00:00:00,000 --> 00:00:03,000
 [Giám khảo] Vừa nãy bạn hát cũng hay phết đấy
 
-3
+5
 00:00:00,000 --> 00:00:03,000
 [Đối thủ] Các người lấy gì ra đọ với tôi!
 
-4
+6
 00:00:03,000 --> 00:00:06,000
 [Giám khảo] Tôi cứ thấy có gì sai sai...
 
-5
+7
 00:00:03,000 --> 00:00:06,000
 [Đối thủ] Biết điều thì tự nhận thua đi!
 
-6
+8
 00:00:06,000 --> 00:00:09,000
 [Giám khảo] Hai người này hát khác kiểu nhau à
 
-7
+9
 00:00:06,000 --> 00:00:09,000
 [Đối thủ] Ủa, tôi không nghe nhầm đấy chứ
 
-8
+10
 00:00:09,000 --> 00:00:12,000
 [Giám khảo] Phong cách biểu diễn mới lạ ghê
 
-9
+11
 00:00:09,000 --> 00:00:12,000
 [Đối thủ] Sao hai người họ phối hợp ăn ý thế
 
-10
+12
 00:00:12,000 --> 00:00:15,000
 [Giám khảo] Trong lòng tôi đã có lựa chọn rồi
 
-11
+13
 00:00:12,000 --> 00:00:15,000
 [Đối thủ] Nãy mới bảo hạng nhất là tôi cơ mà
 
-12
+14
 00:00:15,000 --> 00:00:18,000
 [Giám khảo] Rất thích giọng hát của hai bạn!
 
-13
+15
 00:00:15,000 --> 00:00:18,000
 [Đối thủ] Thực lực đúng là mạnh hơn mình thật
 
-14
+16
 00:00:18,000 --> 00:00:21,000
 [Giám khảo] Hý khúc kết hợp nhạc trẻ quá hoàn hảo
 
-15
+17
 00:00:18,000 --> 00:00:21,000
 [Đối thủ] Xem ra mình còn phải tập luyện thêm...
 
-16
+18
 00:00:21,000 --> 00:00:24,800
 [Giám khảo] Giải nhất thuộc về hai bạn ấy rồi!
 
-17
+19
 00:00:21,000 --> 00:00:24,800
 [Đối thủ] Lần sau tôi nhất định sẽ thắng lại
