@@ -1,10 +1,16 @@
 """Media probing, frame extraction, scene/sub-segment splitting, and loop detection."""
 import json
 import os
+import re
 import subprocess
 import sys
 import cv2
 import numpy as np
+
+FRAME_BIN = "frames.bgr"
+FRAME_META = "frames.json"
+CACHE_DIRNAME = ".meme_sub_cache"
+_MEMMAP_CACHE: dict[tuple, np.memmap] = {}
 
 
 def show_progress(label: str, cur: int, total: int) -> None:
@@ -73,16 +79,93 @@ def audio_md5(path: str) -> str:
 
 
 def extract_frames(video_path: str, frames_dir: str, start_sec: float = 0.0) -> int:
+    """Decode to one raw bgr24 file (fast memmap reads) instead of thousands of PNGs."""
     os.makedirs(frames_dir, exist_ok=True)
     seek = ["-ss", f"{float(start_sec):.3f}"] if start_sec and start_sec > 0 else []
+    cap = cv2.VideoCapture(video_path)
+    w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+    h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    cap.release()
+    if w <= 0 or h <= 0:
+        raise RuntimeError(f"Không đọc được kích thước video: {video_path}")
+    raw = os.path.join(frames_dir, FRAME_BIN)
     run_cmd([
-        "ffmpeg", "-loglevel", "error", "-y", *seek, "-i", video_path,
-        "-fps_mode", "passthrough", os.path.join(frames_dir, "%06d.png")
+        "ffmpeg", "-loglevel", "error", "-y", *seek, "-i", video_path, "-an",
+        "-fps_mode", "passthrough", "-pix_fmt", "bgr24", "-f", "rawvideo", raw,
     ])
-    return len([f for f in os.listdir(frames_dir) if f.endswith(".png")])
+    frame_bytes = w * h * 3
+    n = os.path.getsize(raw) // frame_bytes
+    st = os.stat(video_path)
+    with open(os.path.join(frames_dir, FRAME_META), "w", encoding="utf-8") as f:
+        json.dump({
+            "n": n, "w": w, "h": h, "start": float(start_sec),
+            "video": os.path.abspath(video_path), "size": st.st_size, "mtime": int(st.st_mtime),
+        }, f)
+    return n
+
+
+def frame_cache_dir(video_path: str, start_sec: float = 0.0) -> str:
+    """Persistent cache path keyed by the source video's size and mtime."""
+    st = os.stat(video_path)
+    stem = re.sub(r"[^\w.-]+", "_", os.path.splitext(os.path.basename(video_path))[0])[:60]
+    key = f"{stem}-{st.st_size}-{int(st.st_mtime)}-{int(round(float(start_sec) * 1000))}"
+    return os.path.join(os.path.dirname(os.path.abspath(video_path)), CACHE_DIRNAME, key)
+
+
+def frames_ready(frames_dir: str, video_path: str, start_sec: float = 0.0) -> int:
+    """Return cached frame count, or 0 when the cache is missing/stale."""
+    meta_path = os.path.join(frames_dir, FRAME_META)
+    raw = os.path.join(frames_dir, FRAME_BIN)
+    if not (os.path.isfile(meta_path) and os.path.isfile(raw)):
+        return 0
+    try:
+        with open(meta_path, encoding="utf-8") as f:
+            meta = json.load(f)
+        st = os.stat(video_path)
+        n, w, h = int(meta["n"]), int(meta["w"]), int(meta["h"])
+        if meta.get("size") != st.st_size or meta.get("mtime") != int(st.st_mtime):
+            return 0
+        if abs(float(meta.get("start", 0.0)) - float(start_sec)) > 1e-3:
+            return 0
+        if os.path.getsize(raw) < n * w * h * 3:
+            return 0
+        return n
+    except (OSError, ValueError, KeyError):
+        return 0
+
+
+def prune_frame_cache(video_path: str, keep: int = 2) -> None:
+    """Drop older cached frame directories of the same video, keeping the newest `keep`."""
+    root = os.path.join(os.path.dirname(os.path.abspath(video_path)), CACHE_DIRNAME)
+    try:
+        dirs = [os.path.join(root, d) for d in os.listdir(root) if os.path.isdir(os.path.join(root, d))]
+    except OSError:
+        return
+    dirs.sort(key=lambda p: os.path.getmtime(p), reverse=True)
+    for old in dirs[max(1, keep):]:
+        import shutil
+
+        shutil.rmtree(old, ignore_errors=True)
+
+
+def _frame_memmap(raw: str, meta: dict) -> np.memmap:
+    key = (os.path.abspath(raw), int(meta["n"]), int(meta["h"]), int(meta["w"]))
+    mm = _MEMMAP_CACHE.get(key)
+    if mm is None:
+        mm = np.memmap(raw, dtype=np.uint8, mode="r", shape=(meta["n"], meta["h"], meta["w"], 3))
+        _MEMMAP_CACHE[key] = mm
+    return mm
 
 
 def read_frame(frames_dir: str, idx: int) -> np.ndarray:
+    raw = os.path.join(frames_dir, FRAME_BIN)
+    meta_path = os.path.join(frames_dir, FRAME_META)
+    if os.path.isfile(raw) and os.path.isfile(meta_path):
+        with open(meta_path, encoding="utf-8") as f:
+            meta = json.load(f)
+        if idx < 1 or idx > int(meta["n"]):
+            raise FileNotFoundError(f"Missing frame {idx} in {frames_dir}")
+        return np.array(_frame_memmap(raw, meta)[idx - 1])
     im = cv2.imread(os.path.join(frames_dir, f"{idx:06d}.png"))
     if im is None:
         raise FileNotFoundError(f"Missing frame {idx} in {frames_dir}")
@@ -100,9 +183,11 @@ def split_scenes(frames_dir: str, n: int, cut_thr: float = 25.0) -> list[tuple[i
     return [(cuts[k], cuts[k + 1] - 1) for k in range(len(cuts) - 1)]
 
 
-def split_subsegments(frames_dir: str, scenes: list[tuple[int, int]], height: int, spike_thr: float = 8.0) -> list[tuple[int, int, int]]:
+def split_subsegments(frames_dir: str, scenes: list[tuple[int, int]], height: int, spike_thr: float | None = None) -> list[tuple[int, int, int]]:
     """Split each scene at intra-scene dialogue changes; returns (start_frame, end_frame, scene_idx)."""
     s_scale = height / 720.0
+    if spike_thr is None:
+        spike_thr = max(1.5, 8.0 * min(1.0, s_scale))
     y0, y1 = int(200 * s_scale), int(580 * s_scale)
     subs = []
     for si, (s, e) in enumerate(scenes):

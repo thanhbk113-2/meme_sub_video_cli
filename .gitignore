@@ -13,6 +13,7 @@ venv/
 _test_out/
 *_vietsub.srt
 .meme_sub_preview/
+.meme_sub_cache/
 
 # Media, archives & screenshots
 *.mp4

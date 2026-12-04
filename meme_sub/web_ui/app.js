@@ -39,6 +39,7 @@ function collectPayload() {
     lyric_box: $("lyric_box").value.trim(),
     labels: $("labels").value.trim(),
     preview_only: $("preview_only").checked,
+    dry_run: $("dry_run").checked,
     sync: $("sync").checked,
   };
 }
@@ -83,6 +84,7 @@ function buildCliString(d) {
   if (d.lyric_box) args.push("--lyric-box", d.lyric_box);
   if (d.labels && d.mode !== "skip_a") args.push("--labels", quoteArg(d.labels));
   if (d.preview_only) args.push("--preview-only");
+  if (d.dry_run) args.push("--dry-run");
   if (d.sync && d.mode !== "only_a" && !skipMp3) args.push("--sync");
   return "python -m meme_sub.cli" + (args.length ? " " + args.join(" ") : "");
 }

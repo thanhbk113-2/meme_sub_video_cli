@@ -126,16 +126,61 @@ def apply_lyric_wipe_fade(sprite: Image.Image, x_min: int, x_max: int, W: int, t
     dur = max(0.05, t1 - t0)
     fade = min(1.0, (t - t0) / 0.14, (t1 - t) / 0.14)
     wipe = min(1.0, (t - t0) / min(0.45, dur * 0.45))
-    cut_x = int(x_min + (x_max - x_min) * wipe)
+    cut_x = x_min + (x_max - x_min) * wipe
     arr = np.array(sprite)
-    if cut_x < W:
-        edge = min(W, cut_x + 14)
-        for x in range(cut_x, edge):
-            arr[:, x, 3] = (arr[:, x, 3].astype(np.float32) * (1.0 - (x - cut_x) / 14.0)).astype(np.uint8)
-        arr[:, edge:, 3] = 0
-    if fade < 1.0:
-        arr[:, :, 3] = (arr[:, :, 3].astype(np.float32) * max(0.0, fade)).astype(np.uint8)
+    xs = np.arange(W, dtype=np.float32)
+    mask = np.clip((cut_x + 14.0 - xs) / 14.0, 0.0, 1.0) * max(0.0, fade)
+    arr[:, :, 3] = (arr[:, :, 3].astype(np.float32) * mask[None, :]).astype(np.uint8)
     return Image.fromarray(arr, "RGBA")
+
+
+def rgba_to_layer(img: Image.Image) -> dict | None:
+    """Crop an RGBA image to its visible bbox and precompute BGR + alpha for numpy blending."""
+    arr = np.asarray(img).astype(np.float32)
+    ys, xs = np.nonzero(arr[:, :, 3])
+    if not len(ys):
+        return None
+    y0, y1, x0, x1 = int(ys.min()), int(ys.max()) + 1, int(xs.min()), int(xs.max()) + 1
+    crop = arr[y0:y1, x0:x1]
+    return {
+        "rgb": crop[:, :, 2::-1].copy(),
+        "alpha": crop[:, :, 3] / 255.0,
+        "box": (x0, y0, x1, y1),
+    }
+
+
+def blend_layer(frame_bgr: np.ndarray, layer: dict, alpha: np.ndarray | None = None, dy: int = 0) -> None:
+    """Alpha-blend a precomputed layer into a BGR frame in place, bbox only."""
+    if layer is None:
+        return
+    x0, y0, x1, y1 = layer["box"]
+    y0 += dy
+    y1 += dy
+    H, W = frame_bgr.shape[:2]
+    x0, x1 = max(0, x0), min(W, x1)
+    y0, y1 = max(0, y0), min(H, y1)
+    if x0 >= x1 or y0 >= y1:
+        return
+    bx0, by0 = layer["box"][0], layer["box"][1]
+    ry0, ry1, rx0, rx1 = y0 - by0 - dy, y1 - by0 - dy, x0 - bx0, x1 - bx0
+    a = (layer["alpha"] if alpha is None else alpha)[ry0:ry1, rx0:rx1]
+    a3 = a[:, :, None]
+    roi = frame_bgr[y0:y1, x0:x1].astype(np.float32)
+    roi *= 1.0 - a3
+    roi += layer["rgb"][ry0:ry1, rx0:rx1] * a3
+    frame_bgr[y0:y1, x0:x1] = np.clip(roi, 0, 255).astype(np.uint8)
+
+
+def wipe_alpha(layer: dict, x_min: int, x_max: int, t: float, t0: float, t1: float) -> np.ndarray:
+    """Vectorised wipe+fade alpha for one lyric layer at time t."""
+    dur = max(0.05, t1 - t0)
+    fade = min(1.0, (t - t0) / 0.14, (t1 - t) / 0.14)
+    wipe = min(1.0, (t - t0) / min(0.45, dur * 0.45))
+    cut_x = x_min + (x_max - x_min) * wipe
+    x0 = layer["box"][0]
+    xs = np.arange(x0, x0 + layer["alpha"].shape[1], dtype=np.float32)
+    mask = np.clip((cut_x + 14.0 - xs) / 14.0, 0.0, 1.0)
+    return layer["alpha"] * mask[None, :] * max(0.0, fade)
 
 
 def apply_1x1_canvas(

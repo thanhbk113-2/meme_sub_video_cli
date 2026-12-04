@@ -69,6 +69,9 @@ flowchart TD
 ```
 
 ### `probe.py`
+- `extract_frames`: FFmpeg giải mã một lượt ra `frames.bgr` (rawvideo bgr24) + `frames.json` (n/w/h/start/mtime/size); `read_frame` đọc qua `np.memmap` (fallback PNG cũ). Nhanh hơn đọc từng PNG.
+- Cache khung: `frame_cache_dir` (khóa `size`+`mtime`+`start`, dưới `<video_dir>/.meme_sub_cache/`), `frames_ready` kiểm tra cache, `prune_frame_cache` giữ 2 bản mới nhất. Bật khi dung lượng ước tính `<= MEME_SUB_FRAME_CACHE_MB` (mặc định 2048, đặt `0` để tắt).
+- `cli.py` cache thêm `analysis.json` (scenes/loops/capcut/logo_box) và `clean_refs_<hash>.npz` trong cùng thư mục cache, nên lần chạy sau bỏ qua dò cảnh/logo/khung sạch.
 - `split_scenes`: thu nhỏ `160×90` xám, ngưỡng cắt cảnh `cut_thr = 25.0`.
 - `split_subsegments`: dò đổi thoại nội cảnh tại dải `y = 200*s .. 580*s` với `spike_thr = 8.0` (khoảng tối thiểu 8 khung).
 - `detect_loops` (`thr = 5.0`) & `has_capcut_endcard` (cảnh cuối `<= 4s`, độ sáng TB `< 35`, không lặp cảnh trước).
@@ -98,6 +101,7 @@ flowchart TD
 - **Dọn file xuất cũ (`cli.py`)**: sau khi encode + post-check thành công, `cleanup_stale_outputs(target_dir, stem, keep_paths, protected_paths)` xóa các bản `<stem>_*.mp4` / `<stem>_*.srt` do công cụ tạo (chỉ khi mọi token đều thuộc `_OUTPUT_TAGS` = tag hiện tại + khóa `AUDIO_FILTERS`), luôn giữ `out_mp4`/`out_srt` mới và bảo vệ file nguồn (`video`/`dich`/`loinhac`/`mp3`). Cờ `--keep-old-outputs` tắt dọn. `--preview-only` không dọn.
 - **Tải về ghi đè (`fetch_audio.py`)**: `_fresh_target(work_dir, stem, ext)` xóa bản cùng tên cũ và các bản `_2`, `_3`… (kèm `.bak`) trước khi tải, nên tải lại cùng link/tên không sinh file dư.
 - **Lời neon (B)**: `simhei` `22*s` + `arialbd` `26*s` (hỗ trợ `zh_vi` / `vi_only`, pre-render bằng `build_lyric_sprite`), fade `0.14s` + wipe mềm trái→phải (`apply_lyric_wipe_fade`) đặt tại `lyric_y = max(74*s, title_info[0][3] + 3*s)` khi bật Bước A để không bị hộp tiêu đề vàng đè lên dòng chữ Trung.
+- **Ghép overlay (`renderer.py` + `cli.py`)**: `rgba_to_layer` cắt sprite về bbox + precompute BGR/alpha; `blend_layer` alpha-blend bằng numpy chỉ trong bbox (không chuyển cả khung sang PIL RGBA nữa). `wipe_alpha` vector hóa wipe+fade (thay vòng 14 cột). `cli.py` render song song bằng `ThreadPoolExecutor` (`min(8, cpu_count)`, cửa sổ `workers*4` giữ thứ tự), ghi frame theo thứ tự vào pipe FFmpeg.
 - **Tỷ lệ `1:1` (D)**: `apply_1x1_canvas` làm chẵn kích thước đích `S`; `blur_clean` cắt/lật dải sạch `src[0:74*s]` đè lên vùng tiêu đề vàng gốc trước khi scale-to-cover và `GaussianBlur(sigma * S / 960)`. 4 mức mờ: `light (15, -0.04)`, `medium (30, -0.08)`, `strong (50, -0.10)`, `very_strong (80, -0.12)`.
 
 ### Web UI local (`web.py` + `web_ui/`)

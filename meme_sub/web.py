@@ -140,6 +140,8 @@ def build_cli_args(data: dict) -> list[str]:
 
     if data.get("preview_only"):
         args.append("--preview-only")
+    if data.get("dry_run"):
+        args.append("--dry-run")
     if data.get("sync") and mode != "only_a" and not skip_mp3:
         args.append("--sync")
     return args

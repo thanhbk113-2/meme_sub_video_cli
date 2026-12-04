@@ -219,6 +219,7 @@ def match_cues_to_subsegments(
     main_dur: float,
     total_subsegments: list[tuple[int, int, int]] | None = None,
     extra_labels: list[str] | None = None,
+    diag: list[tuple[int, int, int, int, int]] | None = None,
 ) -> list[tuple[int, int, int, list[tuple[str, tuple[int, int, int, int], str, str | None]]]]:
     """
     Match `dich.srt` cues to detected white/yellow boxes per sub-segment (left->right).
@@ -258,6 +259,8 @@ def match_cues_to_subsegments(
         w_boxes, y_boxes = pair
         speech_cues = [c for c in cues_here if c[3]]
         label_cues = [c for c in cues_here if not c[3] and c[2]]
+        if diag is not None:
+            diag.append((s, e, len(w_boxes), len(speech_cues), len(label_cues)))
         if len(w_boxes) != len(speech_cues) and (w_boxes or speech_cues):
             print(f"[WARN] Seg {s}-{e} ({t0:.2f}s..{t1:.2f}s): {len(w_boxes)} white boxes vs {len(speech_cues)} SRT cues.")
 

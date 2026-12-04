@@ -1,0 +1,37 @@
+{
+  "env": {
+    "ANTHROPIC_AUTH_TOKEN": "sk-ant-api03-BX_h8sMqwfyCbw1-P1bC2-XZSZQkDTyy7GU2PdA_hCPCfimHKanj_0eYIuY03C2He9q0UVRsRe4GDPHL0MLaKQ",
+
+    "ANTHROPIC_BASE_URL": "https://1gw.gwai.cloud",
+
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5-5",
+
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-5-5",
+
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "claude-haiku-5-5",
+
+    "CLAUDE_CODE_SUBAGENT_MODEL": "claude-sonnet-5-5",
+
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+
+    "API_TIMEOUT_MS": "3000000",
+
+    "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS": "0",
+
+    "CLAUDE_CODE_DISABLE_1M_CONTEXT": "1",
+
+    "CLAUDE_CODE_NO_FLICKER": "1"
+  },
+
+  "permissions": {
+    "allow": [],
+
+    "deny": []
+  },
+
+  "skipDangerousModePermissionPrompt": false,
+
+  "model": "opus",
+
+  "autoUpdatesChannel": "latest"
+}

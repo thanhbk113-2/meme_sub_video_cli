@@ -1,5 +1,7 @@
 """CLI entrypoint: E -> C -> A -> B -> B3 -> D in a single pass."""
 import argparse
+import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -25,9 +27,12 @@ from .probe import (
     audio_md5,
     detect_loops,
     extract_frames,
+    frame_cache_dir,
+    frames_ready,
     has_capcut_endcard,
     probe_duration,
     probe_media,
+    prune_frame_cache,
     read_frame,
     show_progress,
     split_scenes,
@@ -38,10 +43,12 @@ from .renderer import (
     FONT_LYRIC_ZH,
     FONT_UI_BOLD,
     apply_1x1_canvas,
-    apply_lyric_wipe_fade,
+    blend_layer,
     build_lyric_sprite,
     render_static_overlay,
+    rgba_to_layer,
     validate_vn_font,
+    wipe_alpha,
 )
 
 
@@ -140,6 +147,53 @@ def cleanup_stale_outputs(
     return removed
 
 
+def _read_json(path: str) -> dict:
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_json(path: str, data: dict) -> None:
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+    except OSError:
+        pass
+
+
+def _render_frame(ctx: dict, out_i: int) -> tuple[np.ndarray, int, bool]:
+    """Render one output frame: erase lyrics, numpy-blend overlays, then resize/pad."""
+    orig_i = ctx["schedule"][out_i - 1]
+    raw = read_frame(ctx["src_dir"], orig_i)
+    si = ctx["frame_scene"][orig_i]
+    if ctx["has_old_pink"]:
+        clean_bgr, used_c2 = erase_frame_lyrics(raw, ctx["clean_refs"][si], ctx["s_scale"], orig_i, ctx["lyric_box"])
+    else:
+        clean_bgr, used_c2 = raw, False
+
+    fg_bgr = clean_bgr
+    if ctx["do_a"] or ctx["do_b"]:
+        fg_bgr = clean_bgr.copy()
+        seg = ctx["frame_to_seg"].get(out_i)
+        if ctx["do_a"] and seg is not None:
+            blend_layer(fg_bgr, ctx["overlay_layers"].get(seg))
+        if ctx["do_b"]:
+            t = (out_i - 1) / ctx["fps"]
+            for t0, t1, layer, xmin, xmax in ctx["lyric_layers"]:
+                if t0 <= t < t1:
+                    blend_layer(fg_bgr, layer, wipe_alpha(layer, xmin, xmax, t, t0, t1), ctx["lyric_y"])
+                    break
+
+    if ctx["ratio"] == "1x1":
+        out_fr = apply_1x1_canvas(fg_bgr, clean_bgr, ctx["pad"], ctx["blur"], ctx["target_1x1"], ctx["s_scale"])
+    else:
+        out_fr = fg_bgr if (ctx["out_w"] == ctx["W"] and ctx["out_h"] == ctx["H"]) else cv2.resize(fg_bgr, (ctx["out_w"], ctx["out_h"]))
+    pink = count_lyric_pixels(clean_bgr, ctx["s_scale"], ctx["lyric_box"]) if ctx["has_old_pink"] else 0
+    return out_fr, pink, used_c2
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Meme Video Vietsub CLI (E -> C -> A -> B -> B3 -> D)")
     ap.add_argument("--dir", default=".", help="Workspace directory containing videodich.mp4, dich.srt, etc.")
@@ -164,6 +218,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--lyric-box", nargs=4, type=int, default=None, metavar=("X0", "Y0", "X1", "Y1"), help="Manual lyric erase box for Step C.")
     ap.add_argument("--labels", default=None, help="Comma-separated labels for leftover yellow name tags left->right.")
     ap.add_argument("--preview-only", action="store_true", help="Save sample preview PNGs instead of encoding MP4.")
+    ap.add_argument("--dry-run", action="store_true", help="Print per-subsegment white-box vs SRT-cue counts, then stop.")
     ap.add_argument("--sync", action="store_true", help="Trim the video head so its length matches the MP3 (extend when shorter).")
     ap.add_argument("--keep-old-outputs", action="store_true", help="Keep earlier output variants for the same video instead of replacing them.")
     args = ap.parse_args(argv)
@@ -186,12 +241,32 @@ def main(argv: list[str] | None = None) -> None:
 
     work = tempfile.mkdtemp(prefix="meme_sub_")
     try:
-        raw_dir = os.path.join(work, "raw")
+        try:
+            cache_mb = float(os.environ.get("MEME_SUB_FRAME_CACHE_MB", "2048"))
+        except ValueError:
+            cache_mb = 2048.0
+        est_bytes = int(meta["nb_frames"]) * W * H * 3
+        cacheable = cache_mb > 0 and est_bytes <= cache_mb * 1024 * 1024
+        raw_dir = frame_cache_dir(inp["video"], trim_sec) if cacheable else os.path.join(work, "raw")
+        if cacheable:
+            try:
+                os.makedirs(raw_dir, exist_ok=True)
+            except OSError:
+                cacheable, raw_dir = False, os.path.join(work, "raw")
+        analysis_path = os.path.join(raw_dir, "analysis.json")
+        cached = _read_json(analysis_path) if cacheable else {}
+
         print(f"[1/5] Tách khung ({meta['nb_frames']}f) & dò cảnh...", flush=True)
-        n_frames = extract_frames(inp["video"], raw_dir, trim_sec)
-        scenes = split_scenes(raw_dir, n_frames)
-        loops = detect_loops(raw_dir, scenes)
-        capcut = has_capcut_endcard(raw_dir, scenes, fps)
+        n_frames = frames_ready(raw_dir, inp["video"], trim_sec) if cacheable else 0
+        if n_frames:
+            print(f"      -> dùng cache {raw_dir}", flush=True)
+        else:
+            n_frames = extract_frames(inp["video"], raw_dir, trim_sec)
+        if cacheable:
+            prune_frame_cache(inp["video"], keep=2)
+        scenes = cached.get("scenes") or split_scenes(raw_dir, n_frames)
+        loops = cached["loops"] if "loops" in cached else detect_loops(raw_dir, scenes)
+        capcut = cached["capcut"] if "capcut" in cached else has_capcut_endcard(raw_dir, scenes, fps)
         print(f"      -> {n_frames}f, {len(scenes)} cảnh, capcut={capcut}", flush=True)
 
         # Step E: Bilibili / static corner overlay
@@ -201,7 +276,12 @@ def main(argv: list[str] | None = None) -> None:
             print("[2/5] Bước E: bỏ qua (--only-a)", flush=True)
         else:
             print("[2/5] Bước E: Dò logo góc...", flush=True)
-            logo_box = tuple(args.box) if args.box else detect_logo_box(raw_dir, scenes)
+            if args.box:
+                logo_box = tuple(args.box)
+            elif "logo_box" in cached:
+                logo_box = tuple(cached["logo_box"]) if cached["logo_box"] else None
+            else:
+                logo_box = detect_logo_box(raw_dir, scenes)
             do_e = logo_box is not None
             if do_e:
                 e_dir = os.path.join(work, "clean_e")
@@ -210,6 +290,11 @@ def main(argv: list[str] | None = None) -> None:
                 print(f"Step E: cleaned box={logo_box}, stats={e_stats}", flush=True)
             else:
                 print("Step E: không có logo Bilibili", flush=True)
+            if cacheable:
+                _save_json(analysis_path, {
+                    "scenes": scenes, "loops": loops, "capcut": capcut,
+                    "logo_box": [int(v) for v in logo_box] if logo_box else None,
+                })
 
         # Step C: Detect & erase old lyrics (pink/blue-glow/white)
         lyric_box = tuple(args.lyric_box) if args.lyric_box else None
@@ -219,7 +304,25 @@ def main(argv: list[str] | None = None) -> None:
         else:
             print("[3/5] Bước C: Kiểm tra & xóa lời cũ...", flush=True)
             has_old_pink = any(count_lyric_pixels(read_frame(src_dir, i), s_scale, lyric_box) > 20 for i in range(1, n_frames + 1, max(1, n_frames // 40)))
-            clean_refs = find_clean_refs(src_dir, scenes, s_scale, lyric_box) if has_old_pink else {}
+            clean_refs = {}
+            if has_old_pink:
+                refs_path = ""
+                if cacheable and src_dir == raw_dir:
+                    refs_key = hashlib.sha1(json.dumps([lyric_box, round(s_scale, 4), scenes]).encode()).hexdigest()[:12]
+                    refs_path = os.path.join(raw_dir, f"clean_refs_{refs_key}.npz")
+                    if os.path.isfile(refs_path):
+                        try:
+                            with np.load(refs_path) as z:
+                                clean_refs = {int(k): z[k] for k in z.files}
+                        except (OSError, ValueError):
+                            clean_refs = {}
+                if not clean_refs:
+                    clean_refs = find_clean_refs(src_dir, scenes, s_scale, lyric_box)
+                    if refs_path:
+                        try:
+                            np.savez(refs_path, **{str(k): v for k, v in clean_refs.items()})
+                        except OSError:
+                            pass
 
         # Lyrics & schedule (Step B / B3)
         lyrics = parse_lyric_srt(inp["loinhac"]) if inp["loinhac"] else []
@@ -234,6 +337,7 @@ def main(argv: list[str] | None = None) -> None:
         do_a = not args.skip_a
         seg_layouts, title_info, overlay_cache = [], None, {}
         frame_to_seg = {}
+        match_diag: list[tuple[int, int, int, int, int]] = []
         if do_a:
             print("[4/5] Bước A/B: Khớp thoại & dàn bong bóng...", flush=True)
             title_cue, dialog_cues = parse_dialog_srt(inp["dich"])
@@ -267,7 +371,17 @@ def main(argv: list[str] | None = None) -> None:
                 subsegments, src_dir, H, fps, dialog_cues, main_dur,
                 total_subsegments=ext_subs if extended else None,
                 extra_labels=extra_labels,
+                diag=match_diag,
             )
+            if args.dry_run:
+                print(f"[dry-run] {len(match_diag)} subsegment, fps={fps:.3f}", flush=True)
+                bad = 0
+                for s, e, nb, nc, nl in match_diag:
+                    flag = "ok" if nb == nc else "LỆCH"
+                    bad += nb != nc
+                    print(f"[dry-run] {s/fps:6.2f}-{e/fps:6.2f}s boxes={nb} cues={nc} labels={nl} {flag}", flush=True)
+                print(f"[dry-run] lệch boxes/cues: {bad}/{len(match_diag)} subsegment", flush=True)
+                return
             title_orig = detect_title_box(src_dir, H, W)
             from PIL import ImageDraw
             dummy = Image.new("RGBA", (W, H))
@@ -301,37 +415,36 @@ def main(argv: list[str] | None = None) -> None:
         )
 
         lyric_y = max(int(round(74 * s_scale)), (title_info[0][3] + int(round(3 * s_scale))) if (do_a and title_info) else 0)
-        def render_out_frame(out_i: int) -> tuple[object, object, bool]:
-            orig_i = schedule[out_i - 1]
-            raw = read_frame(src_dir, orig_i)
-            si = next(k for k, (a, b) in enumerate(scenes) if a <= orig_i <= b)
-            clean_bgr, used_c2 = erase_frame_lyrics(raw, clean_refs[si], s_scale, orig_i, lyric_box) if has_old_pink else (raw, False)
-
-            fg_bgr = clean_bgr
-            if do_a or do_b:
-                pil_fg = Image.fromarray(cv2.cvtColor(clean_bgr, cv2.COLOR_BGR2RGB)).convert("RGBA")
-                if do_a and out_i in frame_to_seg:
-                    pil_fg.alpha_composite(overlay_cache[frame_to_seg[out_i]])
-                if do_b:
-                    t = (out_i - 1) / fps
-                    for t0, t1, sp, xmin, xmax in lyric_sprites:
-                        if t0 <= t < t1:
-                            pil_fg.alpha_composite(apply_lyric_wipe_fade(sp, xmin, xmax, W, t, t0, t1), dest=(0, lyric_y))
-                            break
-                fg_bgr = cv2.cvtColor(np.array(pil_fg.convert("RGB")), cv2.COLOR_RGB2BGR)
-
-            if args.ratio == "1x1":
-                out_fr = apply_1x1_canvas(fg_bgr, clean_bgr, args.pad, args.blur, target_1x1, s_scale)
-            else:
-                out_fr = fg_bgr if (out_w == W and out_h == H) else cv2.resize(fg_bgr, (out_w, out_h))
-            return out_fr, clean_bgr, used_c2
+        overlay_layers = {}
+        for idx, img in overlay_cache.items():
+            layer = rgba_to_layer(img)
+            if layer is not None:
+                overlay_layers[idx] = layer
+        lyric_layers = []
+        for t0, t1, sp, xmin, xmax in lyric_sprites:
+            layer = rgba_to_layer(sp)
+            if layer is not None:
+                lyric_layers.append((t0, t1, layer, xmin, xmax))
+        frame_scene = [0] * (n_frames + 1)
+        for si, (a, b) in enumerate(scenes):
+            for i in range(a, b + 1):
+                frame_scene[i] = si
+        ctx = {
+            "src_dir": src_dir, "schedule": schedule, "frame_scene": frame_scene,
+            "clean_refs": clean_refs, "s_scale": s_scale, "lyric_box": lyric_box,
+            "has_old_pink": has_old_pink, "do_a": do_a, "do_b": do_b,
+            "frame_to_seg": frame_to_seg, "overlay_layers": overlay_layers,
+            "lyric_layers": lyric_layers, "lyric_y": lyric_y, "fps": fps,
+            "W": W, "H": H, "out_w": out_w, "out_h": out_h, "ratio": args.ratio,
+            "pad": args.pad, "blur": args.blur, "target_1x1": target_1x1,
+        }
 
         if args.preview_only:
             pdir = os.path.join(os.path.dirname(out_mp4), "preview")
             os.makedirs(pdir, exist_ok=True)
             samples = sorted(set([1, len(schedule) // 4, len(schedule) // 2, (3 * len(schedule)) // 4, len(schedule)]))
             for k in samples:
-                fr, _, _ = render_out_frame(k)
+                fr, _, _ = _render_frame(ctx, k)
                 ok, buf = cv2.imencode(".png", fr)
                 if not ok:
                     raise RuntimeError(f"Failed to encode preview frame {k}")
@@ -357,13 +470,30 @@ def main(argv: list[str] | None = None) -> None:
         print(f"[5/5] Render & nén MP4 ({len(schedule)}f)...", flush=True)
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
         pink_after, c2_count = 0, 0
-        for out_i in range(1, len(schedule) + 1):
-            out_fr, clean_bgr, used_c2 = render_out_frame(out_i)
-            c2_count += int(used_c2)
-            if has_old_pink and count_lyric_pixels(clean_bgr, s_scale, lyric_box) > 20:
-                pink_after += 1
-            proc.stdin.write(out_fr.tobytes())
-            show_progress("  Encode", out_i, len(schedule))
+        total = len(schedule)
+        workers = max(1, min(8, os.cpu_count() or 1))
+        if workers > 1:
+            from concurrent.futures import ThreadPoolExecutor
+
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                pending, next_i, window = {}, 1, workers * 4
+                while next_i <= total or pending:
+                    while next_i <= total and len(pending) < window:
+                        pending[next_i] = pool.submit(_render_frame, ctx, next_i)
+                        next_i += 1
+                    out_i = min(pending)
+                    out_fr, pink, used_c2 = pending.pop(out_i).result()
+                    c2_count += int(used_c2)
+                    pink_after += int(pink > 20)
+                    proc.stdin.write(out_fr.tobytes())
+                    show_progress("  Encode", out_i, total)
+        else:
+            for out_i in range(1, total + 1):
+                out_fr, pink, used_c2 = _render_frame(ctx, out_i)
+                c2_count += int(used_c2)
+                pink_after += int(pink > 20)
+                proc.stdin.write(out_fr.tobytes())
+                show_progress("  Encode", out_i, total)
         proc.stdin.close()
         err = proc.stderr.read().decode("utf-8", "replace")
         if proc.wait() != 0:

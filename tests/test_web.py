@@ -185,3 +185,7 @@ def test_web_server_static_scan_and_media(tmp_path):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_build_cli_args_dry_run():
+    assert build_cli_args({"mode": "full", "ratio": "keep", "dry_run": True}) == ["--dry-run"]

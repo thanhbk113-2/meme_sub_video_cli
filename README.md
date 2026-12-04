@@ -87,24 +87,58 @@ Hãy xem kỹ video đính kèm (`videodich.mp4`) theo từng cảnh và mốc g
 QUY TẮC BẮT BUỘC ĐỂ KHỚP ĐÚNG CODE `meme_sub`:
 1. Định dạng SRT chuẩn (`HH:MM:SS,mmm --> HH:MM:SS,mmm`), chỉ xuất nội dung SRT thuần, không thêm giải thích thừa bên trong khối SRT.
 2. Cue #1 là TIÊU ĐỀ tiếng Việt (không dùng `[Tên vai]`), thời gian chạy hết video (`00:00:00,000 --> <tổng_thời_lượng>`). Nếu có `loinhac.srt`, đặt tiêu đề hợp với bài hát mới; không thì dịch/Việt hóa tiêu đề vàng trên cùng.
-3. Từ Cue #2 trở đi dùng đúng cú pháp:
-   - Nhân vật CÓ thoại chữ trắng: `[Tên vai] Lời thoại`
-   - Nhân vật KHÔNG nói (chỉ có nhãn vàng dưới chân/trên người, hoàn toàn không có thoại chữ trắng trong cảnh hoặc suốt video): Tạo cue không thoại chỉ gồm đúng `[Tên vai]` (không viết thêm chữ nào phía sau). Nếu nhãn vàng đứng yên suốt video, đặt luôn `00:00:00,000 --> <tổng_thời_lượng>` ngay sau Cue #1; nếu chỉ xuất hiện ở một số cảnh, đặt đúng mốc thời gian `t0 --> t1` của cảnh đó.
+
+3. TRƯỚC KHI VIẾT SRT, hãy rà video theo bước 0.25–0.5 giây và lập timeline nội bộ:
+   - Mỗi lần SỐ LƯỢNG hoặc VỊ TRÍ hoặc NỘI DUNG các hộp chữ trắng viền đen thay đổi là một TRẠNG THÁI MỚI.
+   - Ghi lại cho từng trạng thái: `t0`, `t1`, số hộp trắng, thứ tự trái → phải (nếu ngang nhau thì trên → dưới), và các nhãn vàng đang hiện.
+   - Chỉ tính là hộp thoại: cụm CHỮ TRẮNG VIỀN ĐEN nằm trong vùng thân nhân vật / vùng thoại.
+   - KHÔNG tính: tiêu đề vàng trên đỉnh, nhãn tên vàng, chữ hồng neon, chữ trắng viền xanh dương (lời nhạc).
+   - Nếu một cụm chữ trắng viền đen là phụ đề trắng nằm trong vùng thoại thì vẫn tính là hộp thoại.
+
+4. Từ Cue #2 trở đi dùng đúng cú pháp:
+   - Nhân vật CÓ hộp thoại trắng: `[Tên vai] Lời thoại`
+   - Nhân vật KHÔNG nói (chỉ có nhãn vàng, không có hộp trắng trong đúng khoảng thời gian đó): cue không thoại chỉ gồm đúng `[Tên vai]`.
    - Dịch nhãn `你` thành `Bạn`.
-   - Mỗi nhân vật giữ MỘT tên vai ngắn, cố định từ đầu đến cuối (vd: `Anh em`, `Bạn`, `Bạn thân`, `Chủ nhiệm`, `Kẻ thù`) để CLI tự nhận diện lại vai ở các cảnh chỉ có nhãn vàng mà không có thoại.
-4. CHỈ tạo cue `[Tên vai] Lời thoại` cho các hộp CHỮ TRẮNG VIỀN ĐEN ở vùng thân nhân vật, và cue không thoại `[Tên vai]` cho các nhân vật có nhãn vàng nhưng không có hộp chữ trắng. TUYỆT ĐỐI KHÔNG tạo cue cho:
-   - Tiêu đề vàng trên đỉnh khung hình (đã nằm ở Cue #1).
-   - Nhãn tên màu vàng của nhân vật ĐÃ có thoại chữ trắng ở cùng video (CLI tự ghép từ `[Tên vai]` của thoại).
-   - Dòng lời nhạc màu hồng hoặc trắng viền xanh dương ở phía trên (thuộc `loinhac.srt`).
-5. THỨ TỰ TRÁI → PHẢI, TRÊN → DƯỚI (rất quan trọng):
-   - Với các cue CÓ thoại trong cùng một đoạn thời gian: các cue cùng mốc `t0 --> t1` PHẢI viết đúng theo thứ tự vị trí hộp chữ trắng gốc từ TRÁI sang PHẢI trên khung hình (nếu ngang nhau thì từ TRÊN xuống DƯỚI). Số cue có thoại tại mỗi đoạn phải khớp đúng số cụm chữ trắng xuất hiện.
-   - Với các cue KHÔNG thoại `[Tên vai]` trong cùng một đoạn thời gian: PHẢI viết đúng theo thứ tự vị trí các nhãn vàng còn dư (không gắn thoại trắng) từ TRÁI sang PHẢI, nếu ngang nhau thì từ TRÊN xuống DƯỚI.
-6. ĐỘ DÀI THOẠI: Viết tự nhiên, hài hước, ngắn gọn (khoảng 5–12 từ/câu, tối đa 2–3 dòng ngắn) để bong bóng không phình to đè nhau hoặc tràn lên vùng lời nhạc phía trên.
-7. NỘI DUNG:
-   - Nếu tôi gửi kèm `loinhac.srt` bài hát mới: viết thoại như các nhân vật đang NGHE và BÌNH PHẨM đúng câu hát tại mốc thời gian đó (không dịch máy chữ thoại của bài cũ).
-   - Nếu chỉ dịch video gốc: dịch sát nghĩa, tự nhiên đúng biểu cảm nhân vật trong từng cảnh.
-   - CHỐNG TRÙNG CẢNH LẶP LẠI: Nếu video có đoạn hình ảnh bị cắt ghép lặp lại (ví dụ cắt phần đầu ghép nối thêm cho dài video), TUYỆT ĐỐI KHÔNG dùng lại lời thoại đã viết ở đoạn trước. Phải viết thoại mới hoàn toàn, diễn biến tiếp nối mạch cảm xúc và khớp với câu hát/mốc thời gian tại đoạn lặp đó.
-8. KIỂM TRA LẠI trước khi trả kết quả: đối chiếu từng cảnh xem (a) tổng số cue có thoại có khớp số bong bóng trắng không, (b) các nhãn vàng không nói đã có cue `[Tên vai]` riêng và đúng thứ tự trái → phải, trên → dưới chưa, (c) thứ tự trái → phải ở cảnh nhiều người nói có đúng không, (d) không bỏ sót mốc đổi thoại nào trong video, (e) không có câu thoại nào bị lặp lại y hệt nhau ở các cảnh cắt ghép trùng hình.
+   - Mỗi nhân vật giữ MỘT tên vai ngắn, cố định từ đầu đến cuối (vd: `Anh em`, `Bạn`, `Bạn thân`, `Chủ nhiệm`, `Kẻ thù`).
+
+5. SỐ CUE PHẢI KHỚP SỐ HỘP TRẮNG THỰC TẾ:
+   - Trạng thái có 1 hộp trắng → đúng 1 cue thoại.
+   - Có 2 hộp → đúng 2 cue thoại.
+   - Có 3 hộp → đúng 3 cue thoại.
+   - Có 0 hộp → KHÔNG tạo cue thoại, chỉ có thể có cue `[Tên vai]` cho nhãn vàng không nói.
+   - TUYỆT ĐỐI KHÔNG ghi 3 người nói cùng lúc nếu hình chỉ có 2 hộp trắng.
+   - KHÔNG thêm cue thoại cho đủ số nhân vật. Cue dư sẽ bị code bỏ, cue thiếu sẽ ghép sai nhân vật.
+   - Nếu không chắc có 1 hay 2 hộp, chọn đúng số hộp nhìn thấy; không suy đoán thêm người nói.
+
+6. THỜI GIAN CUE PHẢI BÁM HỘP TRẮNG:
+   - `t0` = lúc hộp trắng bắt đầu xuất hiện.
+   - `t1` = lúc hộp trắng biến mất hoặc đổi nội dung/vị trí.
+   - KHÔNG làm tròn máy móc về 1s, 2s, 3s nếu video đổi chữ ở mốc khác.
+   - KHÔNG kéo một cue xuyên qua lúc số hộp trắng thay đổi, vì code sẽ ghép lời cũ sang trạng thái mới.
+   - Các cue cùng một trạng thái phải dùng CÙNG `t0 --> t1`.
+   - Nếu chữ đứng yên lâu thì kéo dài đúng thời gian chữ còn hiển thị; nếu chữ đổi nhanh thì cue ngắn theo đúng nhịp đổi.
+
+7. THỨ TỰ TRÁI → PHẢI, TRÊN → DƯỚI:
+   - Cue thoại trong cùng trạng thái phải viết đúng thứ tự hộp trắng từ TRÁI sang PHẢI; nếu ngang nhau thì từ TRÊN xuống DƯỚI.
+   - Cue `[Tên vai]` không thoại phải viết đúng thứ tự các nhãn vàng CÒN DƯ (không gắn với hộp thoại trắng) từ TRÁI sang PHẢI, trên → dưới.
+   - KHÔNG tạo cue `[Tên vai]` riêng cho nhân vật đã có cue thoại trong cùng khoảng thời gian; code tự ghép nhãn vàng từ tên vai của thoại.
+   - Nếu nhãn vàng đứng yên suốt video và nhân vật không nói: đặt một cue `[Tên vai]` từ `00:00:00,000` đến hết video.
+   - Nếu nhãn vàng chỉ xuất hiện ở một số cảnh: đặt đúng `t0 --> t1` của cảnh/trạng thái đó.
+
+8. ĐỘ DÀI THOẠI: Viết tự nhiên, hài hước, ngắn gọn (khoảng 5–12 từ/câu, tối đa 2–3 dòng ngắn) để bong bóng không phình to đè nhau hoặc tràn lên vùng lời nhạc phía trên.
+
+9. NỘI DUNG:
+   - Nếu có `loinhac.srt` bài hát mới: viết thoại như nhân vật đang NGHE và BÌNH PHẨM đúng câu hát tại mốc thời gian đó (không dịch máy chữ thoại cũ).
+   - Nếu chỉ dịch video gốc: dịch sát nghĩa, tự nhiên đúng biểu cảm nhân vật.
+   - CHỐNG TRÙNG CẢNH LẶP LẠI: nếu video có đoạn hình bị cắt ghép lặp, TUYỆT ĐỐI KHÔNG dùng lại lời thoại cũ. Phải viết thoại mới, khớp mạch cảm xúc và mốc thời gian tại đoạn lặp.
+
+10. KIỂM TRA LẠI trước khi trả kết quả:
+   - Với từng trạng thái: số cue thoại PHẢI bằng đúng số hộp trắng.
+   - Mỗi cue thoại phải kết thúc trước khi bộ hộp trắng đổi sang trạng thái kế tiếp.
+   - Các cue cùng `t0 --> t1` phải đúng thứ tự trái → phải, trên → dưới.
+   - Cue `[Tên vai]` chỉ dành cho nhãn vàng không nói trong đúng khoảng thời gian đó.
+   - Không bỏ sót mốc đổi hộp trắng; không lặp y hệt câu thoại ở cảnh trùng hình.
+   - Nếu phát hiện lệch số hộp trắng và số cue, sửa lại SRT trước khi xuất.
 ```
 
 ---

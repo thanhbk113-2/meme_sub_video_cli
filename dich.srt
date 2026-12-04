@@ -1,303 +1,351 @@
 1
 00:00:00,000 --> 00:00:58,000
-Khi đi thi hát bị quên lời nhưng lại quay xe hát nhạc thất tình
+Khi bạn quên lời ở cuộc thi hát nhưng lại…
 
 2
 00:00:00,000 --> 00:00:02,000
-[Giám khảo 1] Hát bài gì nghe quen quen vậy?
+[Giám khảo 1] Nếu chỉ có thế này thì…
 
 3
 00:00:00,000 --> 00:00:02,000
-[Bạn] *Toang rồi, quên sạch lời bài thi!*
+[Bạn] *Toang rồi, quên lời mất tiêu!!
 
 4
 00:00:00,000 --> 00:00:02,000
-[Giám khảo 2] Ủa nay đổi sang nhạc thất tình hả?
+[Giám khảo 2] Ủa sao lại là hát tuồng?
 
 5
 00:00:02,000 --> 00:00:04,000
-[Giám khảo 1] Hát kiểu này chắc cho rớt sớm thôi.
+[Giám khảo 1] Tôi nghĩ chắc dừng lại ở đây thôi.
 
 6
 00:00:02,000 --> 00:00:04,000
-[Bạn] *Toang rồi, quên sạch lời bài thi!*
+[Bạn] *Chết dở, quên sạch lời rồi!!
 
 7
 00:00:02,000 --> 00:00:04,000
-[Giám khảo 2] Ủa nay đổi sang nhạc thất tình hả?
+[Giám khảo 2]
 
 8
 00:00:04,000 --> 00:00:05,000
-[Giám khảo 1] Hát kiểu này chắc cho rớt sớm thôi.
+[Giám khảo 1] Tiết mục này đến đây được rồi.
 
 9
 00:00:04,000 --> 00:00:05,000
-[Bạn] *Chết thật, lỡ bật beat remix rồi!*
+[Bạn] *Giờ biết tính sao đây trời!
 
 10
 00:00:04,000 --> 00:00:05,000
-[Giám khảo 2] Ủa nay đổi sang nhạc thất tình hả?
+[Giám khảo 2]
 
 11
 00:00:05,000 --> 00:00:06,000
-[Bạn] *Chết thật, lỡ bật beat remix rồi!*
+[Bạn] *Cứu tôi với, phải làm sao giờ!
 
 12
 00:00:05,000 --> 00:00:06,000
-[Giám khảo 2] Từ từ, nghe câu này cũng thấm đó.
+[Giám khảo 2] Đừng khắt khe quá thế chứ.
 
 13
-00:00:06,000 --> 00:00:07,000
-[Bạn] *Chết thật, lỡ bật beat remix rồi!*
+00:00:05,000 --> 00:00:06,000
+[Giám khảo 1]
 
 14
 00:00:06,000 --> 00:00:07,000
-[Giám khảo 2] Lâu rồi mới thấy thí sinh hát sầu vậy.
+[Bạn] *Não ơi nghĩ cách nhanh lên!
 
 15
-00:00:07,000 --> 00:00:09,000
-[Bạn] *Não ơi nghĩ lời đi, khóc thật rồi!*
+00:00:06,000 --> 00:00:07,000
+[Giám khảo 2] Giờ ít người hát kiểu cổ phong lắm.
 
 16
-00:00:07,000 --> 00:00:09,000
-[Giám khảo 2] Lâu rồi mới thấy thí sinh hát sầu vậy.
+00:00:06,000 --> 00:00:07,000
+[Giám khảo 1]
 
 17
-00:00:09,000 --> 00:00:12,000
-[Giám khảo 1] ？？？
+00:00:07,000 --> 00:00:09,000
+[Bạn] *Đầu óc nhỏ bé mau nảy số đi!
 
 18
-00:00:09,000 --> 00:00:12,000
-[Bạn] *Ủa sao mình vào đúng nhịp hay vậy?*
+00:00:07,000 --> 00:00:09,000
+[Giám khảo 2] Chất giọng cổ phong giờ hiếm lắm.
 
 19
-00:00:09,000 --> 00:00:12,000
-[Giám khảo 2] Ơ, nãy giờ là chung một bài à?
+00:00:07,000 --> 00:00:09,000
+[Giám khảo 1]
 
 20
-00:00:12,000 --> 00:00:14,000
-[Giám khảo 1] ？？？
+00:00:09,000 --> 00:00:12,000
+[Giám khảo 1] ???
 
 21
-00:00:12,000 --> 00:00:14,000
-[Bạn] *Nghe câu "xót xa" cũng cuốn phết!*
+00:00:09,000 --> 00:00:12,000
+[Bạn] *Ơ? Sao mình lại hát ra câu này?
 
 22
-00:00:12,000 --> 00:00:14,000
-[Giám khảo 2] Ơ, nãy giờ là chung một bài à?
+00:00:09,000 --> 00:00:12,000
+[Giám khảo 2] Ủa, đây vẫn là cùng một bài hả?
 
 23
-00:00:14,000 --> 00:00:17,000
-[Gia Hào] Hát nhạc suy giật hết spotlight của tui…
+00:00:12,000 --> 00:00:14,000
+[Giám khảo 1] Chuyện gì đang xảy ra vậy???
 
 24
-00:00:14,000 --> 00:00:17,000
-[Anh em] Chắc chắn nó quên lời bài gốc rồi.
+00:00:12,000 --> 00:00:14,000
+[Bạn] *Nghe cũng ổn áp phết chứ đùa.
 
 25
-00:00:14,000 --> 00:00:17,000
-[Bạn cùng bàn] Đổi sang nhạc thất tình không báo trước luôn?
+00:00:12,000 --> 00:00:14,000
+[Giám khảo 2] Khoan, nãy giờ vẫn một bài à?
 
 26
-00:00:17,000 --> 00:00:19,000
-[Gia Hào] Hát nhạc suy giật hết spotlight của tui…
+00:00:14,000 --> 00:00:17,000
+[Gia Hào] Dám cướp hết spotlight của mình…
 
 27
-00:00:17,000 --> 00:00:19,000
-[Anh em] Mà công nhận nó chữa cháy khéo ghê.
+00:00:14,000 --> 00:00:17,000
+[Con nuôi] Chắc chắn là quên lời rồi.
 
 28
-00:00:17,000 --> 00:00:19,000
-[Bạn cùng bàn] Đổi sang nhạc thất tình không báo trước luôn?
+00:00:14,000 --> 00:00:17,000
+[Bạn cùng bàn] Không báo trước mà dám hát kiểu này à?
 
 29
-00:00:19,000 --> 00:00:21,000
-[Bạn] *Không ngờ quẩy nhạc buồn lại hợp thế?*
+00:00:17,000 --> 00:00:19,000
+[Gia Hào] Hừ, nổi bật hơn cả mình luôn…
 
 30
-00:00:19,000 --> 00:00:21,000
-[Giám khảo 2] Ông thấy đoạn này bắt tai chưa?
+00:00:17,000 --> 00:00:19,000
+[Con nuôi] Cơ mà lấp liếm khéo thật đấy.
 
 31
-00:00:21,000 --> 00:00:23,000
-[Giám khảo 1] Ừm… hát tình cảm đấy, rất sáng tạo!
+00:00:17,000 --> 00:00:19,000
+[Bạn cùng bàn] Đổi tông bất ngờ không nói một tiếng luôn?
 
 32
-00:00:21,000 --> 00:00:23,000
-[Bạn] *Hú hồn, tưởng bị loại tại chỗ!*
+00:00:19,000 --> 00:00:21,000
+[Bạn] *Không ngờ bẻ lái kiểu này cũng được?
 
 33
-00:00:23,000 --> 00:00:26,000
-[Giám khảo 1] Cộng điểm!
+00:00:19,000 --> 00:00:21,000
+[Giám khảo 2] Thấy chưa, nghe cuốn lắm đấy!
 
 34
-00:00:23,000 --> 00:00:26,000
-[Bạn] *Hú hồn, tưởng bị loại tại chỗ!*
+00:00:19,000 --> 00:00:21,000
+[Giám khảo 1]
 
 35
-00:00:26,000 --> 00:00:28,000
-[Giám khảo 1] Cộng điểm!
+00:00:21,000 --> 00:00:23,000
+[Giám khảo 1] Ừm… hay đấy, rất có sáng tạo.
 
 36
-00:00:26,000 --> 00:00:28,000
-[Bạn] *Hú hồn, tưởng bị loại tại chỗ!*
+00:00:21,000 --> 00:00:23,000
+[Bạn] *Hú hồn hú vía muốn rớt tim.
 
 37
-00:00:26,000 --> 00:00:28,000
-[Giám khảo 2] Cầu bình yên cho em thì 10 điểm!
+00:00:21,000 --> 00:00:23,000
+[Giám khảo 2]
 
 38
-00:00:28,000 --> 00:00:30,000
-[Giám khảo 1] Khoan, hết đoạn rồi mà sao vẫn còn beat?
+00:00:23,000 --> 00:00:26,000
+[Giám khảo 1] Cộng điểm ngay!
 
 39
-00:00:28,000 --> 00:00:30,000
-[Bạn] *Ơ kìa, sao nhạc lại chuẩn bị drop tiếp?*
+00:00:23,000 --> 00:00:26,000
+[Bạn] *May mà thoát nạn trong gang tấc.
 
 40
-00:00:28,000 --> 00:00:30,000
-[Giám khảo 2] Chờ chút, hình như sắp sang bài mới!
+00:00:23,000 --> 00:00:26,000
+[Giám khảo 2]
 
 41
-00:00:30,000 --> 00:00:32,000
-[Giám khảo 1] Lại thêm một cú quay xe nữa hay gì?
+00:00:26,000 --> 00:00:28,000
+[Bạn] *Tim đập chân run nãy giờ.
 
 42
-00:00:30,000 --> 00:00:32,000
-[Bạn] *Ơ kìa, sao nhạc lại chuẩn bị drop tiếp?*
+00:00:26,000 --> 00:00:28,000
+[Giám khảo 2] Còn phải bàn nữa sao, 10 điểm!
 
 43
-00:00:30,000 --> 00:00:32,000
-[Giám khảo 2] Chờ chút, hình như sắp sang bài mới!
+00:00:26,000 --> 00:00:28,000
+[Giám khảo 1]
 
 44
-00:00:32,000 --> 00:00:33,000
-[Giám khảo 1] Lại thêm một cú quay xe nữa hay gì?
+00:00:28,000 --> 00:00:30,000
+[Giám khảo 1] Khoan đã, hát lại mà vẫn thế à…
 
 45
-00:00:32,000 --> 00:00:33,000
-[Bạn] *Trời ơi mashup luôn rồi, hát sao kịp!*
+00:00:28,000 --> 00:00:30,000
+[Bạn] *Chết cha, sang đoạn hai lại quên lời!
 
 46
-00:00:32,000 --> 00:00:33,000
-[Giám khảo 2] Chờ chút, hình như sắp sang bài mới!
+00:00:28,000 --> 00:00:30,000
+[Giám khảo 2] Sao tự dưng chuyển sang tuồng cổ tiếp rồi?
 
 47
-00:00:33,000 --> 00:00:34,000
-[Bạn] *Trời ơi mashup luôn rồi, hát sao kịp!*
+00:00:30,000 --> 00:00:32,000
+[Giám khảo 1] Lần này thì chắc hết cứu nổi rồi.
 
 48
-00:00:33,000 --> 00:00:34,000
-[Giám khảo 2] Đừng khắt khe, đoạn chuyển beat mượt mà!
+00:00:30,000 --> 00:00:32,000
+[Bạn] *Á á á đầu óc trống rỗng luôn rồi!
 
 49
-00:00:34,000 --> 00:00:35,000
-[Bạn] *Trời ơi mashup luôn rồi, hát sao kịp!*
+00:00:30,000 --> 00:00:32,000
+[Giám khảo 2]
 
 50
-00:00:34,000 --> 00:00:35,000
-[Giám khảo 2] Giờ hiếm ai dám ghép hai bài sầu thế.
+00:00:32,000 --> 00:00:33,000
+[Giám khảo 1] Thôi bỏ đi, dừng ở đây nhé.
 
 51
-00:00:35,000 --> 00:00:37,000
-[Bạn] *Người yêu mới qua lối mòn luôn, đau quá!*
+00:00:32,000 --> 00:00:33,000
+[Bạn] *Cứu với, hát bừa câu gì bây giờ!
 
 52
-00:00:35,000 --> 00:00:37,000
-[Giám khảo 2] Giờ hiếm ai dám ghép hai bài sầu thế.
+00:00:32,000 --> 00:00:33,000
+[Giám khảo 2]
 
 53
-00:00:37,000 --> 00:00:40,000
-[Giám khảo 1] Hả?!
+00:00:33,000 --> 00:00:34,000
+[Bạn] *Bình tĩnh nào, chế lời tiếp thôi!
 
 54
-00:00:37,000 --> 00:00:40,000
-[Bạn] *Ủa sao mình thuộc luôn bài số hai vậy?*
+00:00:33,000 --> 00:00:34,000
+[Giám khảo 2] Từ từ xem thí sinh xử lý sao đã.
 
 55
-00:00:37,000 --> 00:00:40,000
-[Giám khảo 2] Khoan, câu "quay lưng" này ghép đỉnh thật!
+00:00:33,000 --> 00:00:34,000
+[Giám khảo 1]
 
 56
-00:00:40,000 --> 00:00:42,000
-[Giám khảo 1] Hả?!
+00:00:34,000 --> 00:00:35,000
+[Bạn] *Gồng hết sức nặn chữ ra nào!
 
 57
-00:00:40,000 --> 00:00:42,000
-[Bạn] *Phối kiểu này nghe cũng sang xịn ghê!*
+00:00:34,000 --> 00:00:35,000
+[Giám khảo 2] Nghe lạ tai mà cũng nghệ đấy chứ.
 
 58
-00:00:40,000 --> 00:00:42,000
-[Giám khảo 2] Khoan, câu "quay lưng" này ghép đỉnh thật!
+00:00:34,000 --> 00:00:35,000
+[Giám khảo 1]
 
 59
-00:00:42,000 --> 00:00:45,000
-[Gia Hào] Hát tận hai bài mà vẫn chiếm hết sóng…
+00:00:35,000 --> 00:00:37,000
+[Bạn] *Hu hu sao chẳng nhớ nổi chữ nào hết!
 
 60
-00:00:42,000 --> 00:00:45,000
-[Anh em] Quên lời mà ghép được mashup, bái phục!
+00:00:35,000 --> 00:00:37,000
+[Giám khảo 2] Đúng kiểu nhạc cổ điển hiếm có khó tìm.
 
 61
-00:00:42,000 --> 00:00:45,000
-[Bạn cùng bàn] Không báo trước làm tui ngơ ngác luôn á!
+00:00:35,000 --> 00:00:37,000
+[Giám khảo 1]
 
 62
-00:00:45,000 --> 00:00:47,000
-[Gia Hào] Hát tận hai bài mà vẫn chiếm hết sóng…
+00:00:37,000 --> 00:00:40,000
+[Giám khảo 1] Hả??? Cái gì vậy nè???
 
 63
-00:00:45,000 --> 00:00:47,000
-[Anh em] Đã vậy câu nào câu nấy còn thấm đẫm!
+00:00:37,000 --> 00:00:40,000
+[Bạn] *Ủa sao miệng tự phiêu ra nhạc hay thế?
 
 64
-00:00:45,000 --> 00:00:47,000
-[Bạn cùng bàn] Không báo trước làm tui ngơ ngác luôn á!
+00:00:37,000 --> 00:00:40,000
+[Giám khảo 2] Đổi tông mượt thế, có thật là quên lời?
 
 65
-00:00:47,000 --> 00:00:49,000
-[Bạn] *Phải dần thay đổi mới có nụ cười à?*
+00:00:40,000 --> 00:00:42,000
+[Giám khảo 1] Không thể tin vào tai mình luôn???
 
 66
-00:00:47,000 --> 00:00:49,000
-[Giám khảo 2] Thấy chưa, đoạn cao trào quá cháy luôn!
+00:00:40,000 --> 00:00:42,000
+[Bạn] *Ơ đỉnh thật sự, cứ thế quất tới luôn!
 
 67
-00:00:49,000 --> 00:00:51,000
-[Giám khảo 1] Quá đỉnh, bản mashup này có tâm đấy!
+00:00:40,000 --> 00:00:42,000
+[Giám khảo 2] Khoan, bài gốc làm gì có đoạn này!
 
 68
-00:00:49,000 --> 00:00:51,000
-[Bạn] *Thoát nạn tập hai, tim muốn rớt ra ngoài!*
+00:00:42,000 --> 00:00:45,000
+[Gia Hào] Cay thật sự, lại bị chiếm hết hào quang…
 
 69
-00:00:51,000 --> 00:00:54,000
-[Giám khảo 1] Cho thêm điểm!
+00:00:42,000 --> 00:00:45,000
+[Con nuôi] Quả này quên lời một trăm phần trăm.
 
 70
-00:00:51,000 --> 00:00:54,000
-[Bạn] *Thoát nạn tập hai, tim muốn rớt ra ngoài!*
+00:00:42,000 --> 00:00:45,000
+[Bạn cùng bàn] Ủa tập chung hồi nào mà tôi không biết?
 
 71
-00:00:54,000 --> 00:00:56,000
-[Giám khảo 1] Cho thêm điểm!
+00:00:45,000 --> 00:00:47,000
+[Gia Hào] Bao nhiêu công tập luyện thua pha bẻ lái…
 
 72
-00:00:54,000 --> 00:00:56,000
-[Bạn] *Thoát nạn tập hai, tim muốn rớt ra ngoài!*
+00:00:45,000 --> 00:00:47,000
+[Con nuôi] Nhưng phải công nhận ứng biến quá đỉnh!
 
 73
-00:00:54,000 --> 00:00:56,000
-[Giám khảo 2] Câu kết quá chí mạng, khỏi nói nhiều!
+00:00:45,000 --> 00:00:47,000
+[Bạn cùng bàn] Tự chế nhạc remix trên sân khấu luôn hả?
 
 74
-00:00:56,000 --> 00:00:58,000
-[Giám khảo 1] Hết bài rồi mà vẫn còn thấy lụy ghê.
+00:00:47,000 --> 00:00:49,000
+[Bạn] *Hóa ra hát bừa mà khớp nhạc thật luôn?
 
 75
-00:00:56,000 --> 00:00:58,000
-[Bạn] *Quên lời mà giật giải nhất mới chịu nha!*
+00:00:47,000 --> 00:00:49,000
+[Giám khảo 2] Quá uy tín, tôi đã bảo mà!
 
 76
+00:00:47,000 --> 00:00:49,000
+[Giám khảo 1]
+
+77
+00:00:49,000 --> 00:00:51,000
+[Giám khảo 1] Phải khen thật lòng, phá cách cực đỉnh.
+
+78
+00:00:49,000 --> 00:00:51,000
+[Bạn] *Phù, suýt nữa thì toang toàn tập.
+
+79
+00:00:49,000 --> 00:00:51,000
+[Giám khảo 2]
+
+80
+00:00:51,000 --> 00:00:54,000
+[Giám khảo 1] Chấm kịch khung luôn!
+
+81
+00:00:51,000 --> 00:00:54,000
+[Bạn] *Chơi lớn một phen mà thắng đậm rồi.
+
+82
+00:00:51,000 --> 00:00:54,000
+[Giám khảo 2]
+
+83
+00:00:54,000 --> 00:00:56,000
+[Bạn] *Đứng tim muốn xỉu ngang luôn á.
+
+84
+00:00:54,000 --> 00:00:56,000
+[Giám khảo 2] Chốt đơn điểm tuyệt đối khỏi nghĩ!
+
+85
+00:00:54,000 --> 00:00:56,000
+[Giám khảo 1]
+
+86
 00:00:56,000 --> 00:00:58,000
-[Giám khảo 2] Quán quân nhạc thất tình năm nay đây rồi!
+[Giám khảo 1] Khoan, quay lại từ đầu vẫn lỗi hả…
+
+87
+00:00:56,000 --> 00:00:58,000
+[Bạn] *Trời ơi sao lại quên lời tập ba nữa!!
+
+88
+00:00:56,000 --> 00:00:58,000
+[Giám khảo 2] Ủa lại chuẩn bị hát tuồng nữa à?

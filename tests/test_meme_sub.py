@@ -326,3 +326,42 @@ def test_fresh_target_overwrites_downloads(tmp_path):
 
     assert _fresh_target(str(tmp_path), "song", ".mp3") == str(canonical)
     assert canonical.exists() and not dup.exists() and not dup_bak.exists()
+
+
+def test_raw_frame_cache_roundtrip(tmp_path):
+    import subprocess
+    from meme_sub.probe import extract_frames, frame_cache_dir, frames_ready, read_frame
+
+    vid = tmp_path / "clip.mp4"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=64x48:rate=10:duration=1",
+         "-c:v", "libx264", "-pix_fmt", "yuv420p", str(vid)],
+        check=True,
+    )
+    fdir = tmp_path / "raw"
+    n = extract_frames(str(vid), str(fdir))
+    assert n == 10
+    frame = read_frame(str(fdir), 1)
+    assert frame.shape == (48, 64, 3)
+    assert frames_ready(str(fdir), str(vid)) == n
+    assert frame_cache_dir(str(vid)).endswith(".meme_sub_cache\\" + frame_cache_dir(str(vid)).split("\\")[-1])
+
+
+def test_blend_layer_bbox_and_wipe():
+    from PIL import Image, ImageDraw
+    from meme_sub.renderer import blend_layer, rgba_to_layer, wipe_alpha
+
+    img = Image.new("RGBA", (10, 10), (0, 0, 0, 0))
+    ImageDraw.Draw(img).rectangle([4, 4, 5, 5], fill=(255, 0, 0, 255))
+    layer = rgba_to_layer(img)
+    assert layer["box"] == (4, 4, 6, 6)
+
+    frame = np.zeros((10, 10, 3), dtype=np.uint8)
+    blend_layer(frame, layer)
+    assert frame[4, 4].tolist() == [0, 0, 255]
+    assert frame[5, 5].tolist() == [0, 0, 255]
+    assert frame[0, 0].tolist() == [0, 0, 0]
+
+    a = wipe_alpha(layer, 4, 6, t=0.5, t0=0.0, t1=2.0)
+    assert a.shape == (2, 2)
+    assert a.min() >= 0.0 and a.max() <= 1.0
