@@ -154,3 +154,38 @@ def test_only_a_ignores_lyrics_mp3_and_conflicts_skip_a(tmp_path):
 
     with pytest.raises(SystemExit):
         main(["--skip-a", "--only-a"])
+
+    args_skip_mp3 = SimpleNamespace(
+        dir=str(tmp_path), video=None, dich=None, loinhac=None, mp3="nhac.mp3", skip_a=False, only_a=False, skip_mp3=True
+    )
+    inp2 = resolve_inputs(args_skip_mp3)
+    assert inp2["loinhac"] is not None
+    assert inp2["mp3"] is None
+
+
+def test_detect_title_box_includes_red_suffix_and_erases_blue_glow(tmp_path):
+    import cv2
+    from meme_sub.detector import detect_title_box
+    from meme_sub.lyric_erase import count_lyric_pixels
+
+    fdir = tmp_path / "fr"
+    fdir.mkdir()
+    im = np.full((720, 960, 3), 140, dtype=np.uint8)
+    # Yellow title part + Red suffix part, both with dark outline
+    cv2.putText(im, "TITLE ", (180, 75), cv2.FONT_HERSHEY_SIMPLEX, 1.4, (0, 0, 0), 7)
+    cv2.putText(im, "TITLE ", (180, 75), cv2.FONT_HERSHEY_SIMPLEX, 1.4, (15, 220, 250), 3)
+    cv2.putText(im, "RED", (560, 75), cv2.FONT_HERSHEY_SIMPLEX, 1.4, (0, 0, 0), 7)
+    cv2.putText(im, "RED", (560, 75), cv2.FONT_HERSHEY_SIMPLEX, 1.4, (15, 20, 240), 3)
+    # Blue-glow + white-core lyrics inside custom box (380, 100, 580, 155)
+    cv2.putText(im, "LYRIC", (420, 140), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 160, 80), 8)
+    cv2.putText(im, "LYRIC", (420, 140), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 2)
+    cv2.imwrite(str(fdir / "000001.png"), im)
+
+    tx0, ty0, tx1, ty1 = detect_title_box(str(fdir), 720, 960)
+    assert tx0 <= 185 and tx1 >= 630
+
+    clean = np.full((720, 960, 3), 140, dtype=np.uint8)
+    lbox = (380, 100, 580, 155)
+    assert count_lyric_pixels(im, 1.0, lbox) > 50
+    erased, _ = erase_frame_lyrics(im, clean, 1.0, frame_idx=1, lyric_box=lbox)
+    assert count_lyric_pixels(erased, 1.0, lbox) == 0

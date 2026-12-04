@@ -1,0 +1,480 @@
+"""Local HTTP server + HTML/CSS/JS UI runner for meme_sub.cli (stdlib only)."""
+import argparse
+import base64
+import glob
+import json
+import mimetypes
+import os
+import re
+import shlex
+import subprocess
+import sys
+import threading
+import webbrowser
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+import cv2
+
+UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web_ui")
+ALLOWED_MEDIA_EXTS = {".png", ".jpg", ".jpeg", ".mp4", ".srt", ".mp3"}
+_DONE_RE = re.compile(r"^DONE -> (.+?) \(\d+x\d+,")
+
+_STATE_LOCK = threading.Lock()
+_STATE: dict = {
+    "running": False,
+    "proc": None,
+    "pid": None,
+    "exit_code": None,
+    "cmd": [],
+    "cmd_str": "",
+    "lines": [],
+    "preview_files": [],
+    "output_mp4": None,
+    "output_srt": None,
+}
+
+
+def build_cli_args(data: dict) -> list[str]:
+    """Validate UI payload and return argument list for `python -m meme_sub.cli`."""
+    args: list[str] = []
+    work_dir = (data.get("dir") or "").strip()
+    if work_dir and work_dir != ".":
+        args += ["--dir", work_dir]
+
+    mode = data.get("mode", "full")
+    if mode not in ("full", "skip_a", "only_a"):
+        raise ValueError(f"Invalid mode: {mode}")
+
+    skip_mp3 = bool(data.get("skip_mp3")) and mode != "only_a"
+
+    for key, flag in (
+        ("video", "--video"),
+        ("dich", "--dich"),
+        ("loinhac", "--loinhac"),
+        ("mp3", "--mp3"),
+        ("out_dir", "--out-dir"),
+    ):
+        if mode == "skip_a" and key == "dich":
+            continue
+        if mode == "only_a" and key in ("loinhac", "mp3"):
+            continue
+        if skip_mp3 and key == "mp3":
+            continue
+        val = (data.get(key) or "").strip()
+        if val:
+            args += [flag, val]
+
+    if mode == "skip_a":
+        args.append("--skip-a")
+    elif mode == "only_a":
+        args.append("--only-a")
+    if skip_mp3:
+        args.append("--skip-mp3")
+
+    ratio = data.get("ratio", "keep")
+    if ratio not in ("keep", "1x1"):
+        raise ValueError(f"Invalid ratio: {ratio}")
+    if ratio == "1x1":
+        args += ["--ratio", "1x1"]
+        pad = data.get("pad", "blur_clean")
+        blur = data.get("blur", "medium")
+        if pad not in ("blur_clean", "blur_full", "black", "crop"):
+            raise ValueError(f"Invalid pad: {pad}")
+        if blur not in ("light", "medium", "strong", "very_strong"):
+            raise ValueError(f"Invalid blur: {blur}")
+        if pad != "blur_clean" or data.get("explicit_pad_blur"):
+            args += ["--pad", pad]
+        if pad in ("blur_clean", "blur_full") and (blur != "medium" or data.get("explicit_pad_blur")):
+            args += ["--blur", blur]
+        size_1x1 = str(data.get("size_1x1") or "").strip()
+        if size_1x1:
+            n = int(size_1x1)
+            if n <= 0:
+                raise ValueError("--size-1x1 must be > 0")
+            args += ["--size-1x1", str(n)]
+
+    loop_mode = data.get("loop_mode", "extend")
+    lyric_style = data.get("lyric_style", "zh_vi")
+    audio_mode = data.get("audio_mode", "replace")
+    if loop_mode not in ("extend", "cut"):
+        raise ValueError(f"Invalid loop_mode: {loop_mode}")
+    if lyric_style not in ("zh_vi", "vi_only"):
+        raise ValueError(f"Invalid lyric_style: {lyric_style}")
+    if audio_mode not in ("replace", "mix"):
+        raise ValueError(f"Invalid audio_mode: {audio_mode}")
+    if loop_mode != "extend":
+        args += ["--loop-mode", loop_mode]
+    if lyric_style != "zh_vi":
+        args += ["--lyric-style", lyric_style]
+    if audio_mode != "replace":
+        args += ["--audio-mode", audio_mode]
+
+    for key, flag in (("box", "--box"), ("lyric_box", "--lyric-box")):
+        box_raw = (data.get(key) or "").strip()
+        if box_raw:
+            parts = [int(p) for p in box_raw.replace(",", " ").split()]
+            if len(parts) != 4:
+                raise ValueError(f"{flag} requires 4 integers: X0 Y0 X1 Y1")
+            args += [flag, *(str(p) for p in parts)]
+
+    if data.get("preview_only"):
+        args.append("--preview-only")
+    return args
+
+
+def scan_workspace(target_dir: str) -> dict:
+    """List video, subtitle, and audio files inside target_dir."""
+    d = os.path.abspath(target_dir or ".")
+    if not os.path.isdir(d):
+        raise FileNotFoundError(f"Directory not found: {d}")
+    files = {"mp4": [], "srt": [], "mp3": []}
+    for name in sorted(os.listdir(d)):
+        full = os.path.join(d, name)
+        if not os.path.isfile(full):
+            continue
+        ext = os.path.splitext(name)[1].lower()
+        if ext == ".mp4":
+            files["mp4"].append(name)
+        elif ext == ".srt":
+            files["srt"].append(name)
+        elif ext == ".mp3":
+            files["mp3"].append(name)
+    return {"dir": d, "files": files}
+
+
+def extract_video_frame(video_path: str, time_sec: float = 0.0) -> dict:
+    """Decode one frame at time_sec as base64 PNG along with dimensions and duration."""
+    if not os.path.isfile(video_path):
+        raise FileNotFoundError(f"Video not found: {video_path}")
+    cap = cv2.VideoCapture(video_path)
+    try:
+        fps = float(cap.get(cv2.CAP_PROP_FPS) or 30.0) or 30.0
+        total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
+        h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
+        dur = (total / fps) if (total > 0 and fps > 0) else 0.0
+        target_f = max(0, int(round(max(0.0, time_sec) * fps)))
+        if total > 0:
+            target_f = min(total - 1, target_f)
+        cap.set(cv2.CAP_PROP_POS_FRAMES, target_f)
+        ok, frame = cap.read()
+        if not ok or frame is None:
+            raise RuntimeError(f"Failed to read frame {target_f} from {video_path}")
+        ok_enc, buf = cv2.imencode(".png", frame)
+        if not ok_enc:
+            raise RuntimeError("Failed to encode PNG frame")
+        b64 = base64.b64encode(buf.tobytes()).decode("ascii")
+        return {
+            "width": w,
+            "height": h,
+            "duration": round(dur, 2),
+            "time": round(max(0.0, min(dur, time_sec)) if dur > 0 else 0.0, 2),
+            "image": f"data:image/png;base64,{b64}",
+        }
+    finally:
+        cap.release()
+
+
+def _open_native_dialog(kind: str, initial_dir: str, ext_filter: str) -> str:
+    # Run tkinter in a clean subprocess main thread to avoid Tcl threading errors.
+    init = initial_dir if initial_dir and os.path.isdir(initial_dir) else os.getcwd()
+    code = (
+        "import json, sys, tkinter as tk; from tkinter import filedialog; "
+        "kind, init, ext = sys.argv[1], sys.argv[2], sys.argv[3]; "
+        "r = tk.Tk(); r.withdraw(); r.attributes('-topmost', True); "
+        "types = {'mp4':[('Video MP4','*.mp4'),('All','*.*')],'srt':[('Subtitle SRT','*.srt'),('All','*.*')],'mp3':[('Audio MP3','*.mp3'),('All','*.*')]}.get(ext,[('All','*.*')]); "
+        "p = filedialog.askdirectory(initialdir=init, parent=r) if kind=='dir' else filedialog.askopenfilename(initialdir=init, filetypes=types, parent=r); "
+        "r.destroy(); print(json.dumps(p or ''))"
+    )
+    out = subprocess.check_output([sys.executable, "-c", code, kind, init, ext_filter], text=True)
+    return json.loads(out.strip() or '""')
+
+
+def _reader_thread(proc: subprocess.Popen) -> None:
+    assert proc.stdout is not None
+    try:
+        for raw_line in iter(proc.stdout.readline, ""):
+            line = raw_line.rstrip("\r\n")
+            with _STATE_LOCK:
+                _STATE["lines"].append(line)
+                if line.startswith("Preview PNGs saved to "):
+                    pdir = line[len("Preview PNGs saved to "):].strip()
+                    _STATE["preview_files"] = sorted(glob.glob(os.path.join(pdir, "preview_*.png")))
+                elif line.startswith("SRT  -> "):
+                    _STATE["output_srt"] = line[len("SRT  -> "):].strip()
+                else:
+                    m = _DONE_RE.match(line)
+                    if m:
+                        _STATE["output_mp4"] = m.group(1).strip()
+        code = proc.wait()
+    finally:
+        with _STATE_LOCK:
+            _STATE["exit_code"] = proc.returncode if proc.returncode is not None else -1
+            _STATE["running"] = False
+            _STATE["proc"] = None
+
+
+def _start_run(data: dict) -> dict:
+    cli_args = build_cli_args(data)
+    work_dir = os.path.abspath((data.get("dir") or "").strip() or os.getcwd())
+    if not os.path.isdir(work_dir):
+        raise FileNotFoundError(f"Directory not found: {work_dir}")
+    cmd = [sys.executable, "-u", "-m", "meme_sub.cli", *cli_args]
+    cmd_str = "python -m meme_sub.cli" + (" " + " ".join(shlex.quote(a) for a in cli_args) if cli_args else "")
+
+    with _STATE_LOCK:
+        if _STATE["running"]:
+            raise RuntimeError("Task already running")
+        env = os.environ.copy()
+        env["PYTHONUTF8"] = "1"
+        env["PYTHONIOENCODING"] = "utf-8"
+        proc = subprocess.Popen(
+            cmd,
+            cwd=work_dir,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            bufsize=1,
+            env=env,
+        )
+        _STATE.update({
+            "running": True,
+            "proc": proc,
+            "pid": proc.pid,
+            "exit_code": None,
+            "cmd": cmd,
+            "cmd_str": cmd_str,
+            "lines": [f"$ {cmd_str}"],
+            "preview_files": [],
+            "output_mp4": None,
+            "output_srt": None,
+        })
+    threading.Thread(target=_reader_thread, args=(proc,), daemon=True).start()
+    return {"pid": proc.pid, "cmd_str": cmd_str}
+
+
+class WebHandler(BaseHTTPRequestHandler):
+    """Serve static UI files and local CLI runner API."""
+
+    default_dir: str = "."
+
+    def log_message(self, format: str, *args) -> None:  # noqa: A002
+        return
+
+    def _send_json(self, payload: dict, status: int = 200) -> None:
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _read_json(self) -> dict:
+        length = int(self.headers.get("Content-Length", "0") or 0)
+        raw = self.rfile.read(length) if length > 0 else b"{}"
+        return json.loads(raw.decode("utf-8"))
+
+    def _serve_static(self, rel_path: str) -> None:
+        clean = rel_path.lstrip("/") or "index.html"
+        if clean not in ("index.html", "style.css", "app.js"):
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return
+        full = os.path.join(UI_DIR, clean)
+        if not os.path.isfile(full):
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return
+        ctype = {"index.html": "text/html", "style.css": "text/css", "app.js": "application/javascript"}[clean]
+        with open(full, "rb") as f:
+            data = f.read()
+        self.send_response(200)
+        self.send_header("Content-Type", f"{ctype}; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _serve_media(self, path: str) -> None:
+        if not path:
+            self.send_error(HTTPStatus.BAD_REQUEST)
+            return
+        full = os.path.abspath(path)
+        ext = os.path.splitext(full)[1].lower()
+        if ext not in ALLOWED_MEDIA_EXTS or not os.path.isfile(full):
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return
+        size = os.path.getsize(full)
+        ctype = mimetypes.guess_type(full)[0] or "application/octet-stream"
+        rng = self.headers.get("Range")
+        start, end = 0, size - 1
+        status = 200
+        if rng and rng.startswith("bytes=") and "-" in rng:
+            part = rng[6:].split(",")[0].strip()
+            s_str, e_str = part.split("-", 1)
+            start = int(s_str) if s_str else max(0, size - int(e_str))
+            end = int(e_str) if (s_str and e_str) else size - 1
+            end = min(end, size - 1)
+            if start > end or start < 0:
+                self.send_error(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                return
+            status = 206
+        length = end - start + 1
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(length))
+        if status == 206:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.end_headers()
+        with open(full, "rb") as f:
+            f.seek(start)
+            rem = length
+            while rem > 0:
+                chunk = f.read(min(65536, rem))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                rem -= len(chunk)
+
+    def do_GET(self) -> None:
+        parsed = urlparse(self.path)
+        qs = parse_qs(parsed.query)
+        if parsed.path in ("/", "/index.html", "/style.css", "/app.js"):
+            self._serve_static(parsed.path)
+            return
+        if parsed.path == "/api/scan":
+            target = (qs.get("dir", [self.default_dir])[0]) or self.default_dir
+            try:
+                self._send_json(scan_workspace(target))
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 400)
+            return
+        if parsed.path == "/api/status":
+            since = max(0, int((qs.get("since", ["0"])[0]) or 0))
+            with _STATE_LOCK:
+                lines = _STATE["lines"][since:]
+                payload = {
+                    "running": _STATE["running"],
+                    "pid": _STATE["pid"],
+                    "exit_code": _STATE["exit_code"],
+                    "cmd_str": _STATE["cmd_str"],
+                    "lines": lines,
+                    "next_index": since + len(lines),
+                    "preview_files": list(_STATE["preview_files"]),
+                    "output_mp4": _STATE["output_mp4"],
+                    "output_srt": _STATE["output_srt"],
+                }
+            self._send_json(payload)
+            return
+        if parsed.path == "/api/file":
+            p = qs.get("path", [""])[0]
+            if not p:
+                work_dir = os.path.abspath((qs.get("dir", [self.default_dir])[0]) or self.default_dir)
+                v = (qs.get("video", [""])[0] or "").strip() or "videodich.mp4"
+                p = v if os.path.isabs(v) else os.path.join(work_dir, v)
+            self._serve_media(p)
+            return
+        if parsed.path == "/api/frame":
+            work_dir = os.path.abspath((qs.get("dir", [self.default_dir])[0]) or self.default_dir)
+            video_arg = (qs.get("video", [""])[0] or "").strip() or "videodich.mp4"
+            video_path = os.path.abspath(video_arg if os.path.isabs(video_arg) else os.path.join(work_dir, video_arg))
+            try:
+                t_sec = float((qs.get("t", ["0"])[0]) or 0.0)
+                self._send_json(extract_video_frame(video_path, t_sec))
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 400)
+            return
+        self.send_error(HTTPStatus.NOT_FOUND)
+
+    def do_POST(self) -> None:
+        parsed = urlparse(self.path)
+        try:
+            data = self._read_json()
+        except Exception as exc:
+            self._send_json({"error": f"Invalid JSON: {exc}"}, 400)
+            return
+
+        if parsed.path == "/api/run":
+            try:
+                res = _start_run(data)
+                self._send_json(res)
+            except RuntimeError as exc:
+                self._send_json({"error": str(exc)}, 409)
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 400)
+            return
+
+        if parsed.path == "/api/stop":
+            with _STATE_LOCK:
+                proc = _STATE["proc"]
+                if proc and _STATE["running"]:
+                    proc.terminate()
+                    _STATE["lines"].append("[Stopped by user]")
+                    stopped = True
+                else:
+                    stopped = False
+            self._send_json({"stopped": stopped})
+            return
+
+        if parsed.path == "/api/pick":
+            try:
+                picked = _open_native_dialog(
+                    data.get("kind", "file"),
+                    data.get("dir", self.default_dir),
+                    data.get("ext", ""),
+                )
+                self._send_json({"path": picked})
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 500)
+            return
+
+        if parsed.path == "/api/open-dir":
+            target = os.path.abspath(data.get("path") or self.default_dir)
+            folder = target if os.path.isdir(target) else os.path.dirname(target)
+            if not os.path.isdir(folder):
+                self._send_json({"error": f"Folder not found: {folder}"}, 404)
+                return
+            if sys.platform.startswith("win"):
+                if os.path.isfile(target):
+                    subprocess.Popen(["explorer", f"/select,{target}"])
+                else:
+                    os.startfile(folder)
+            self._send_json({"opened": folder})
+            return
+
+        self.send_error(HTTPStatus.NOT_FOUND)
+
+
+def create_server(host: str = "127.0.0.1", port: int = 8765, default_dir: str = ".") -> ThreadingHTTPServer:
+    """Create configured ThreadingHTTPServer bound to local host."""
+    handler_cls = type("BoundWebHandler", (WebHandler,), {"default_dir": os.path.abspath(default_dir)})
+    return ThreadingHTTPServer((host, port), handler_cls)
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(description="Meme Sub Local Web UI")
+    ap.add_argument("--dir", default=".", help="Default workspace directory")
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--no-open", action="store_true", help="Do not open browser automatically")
+    args = ap.parse_args(argv)
+
+    srv = create_server(args.host, args.port, args.dir)
+    url = f"http://{args.host}:{srv.server_address[1]}/"
+    print(f"Meme Sub Web UI running at {url}", flush=True)
+    if not args.no_open:
+        threading.Timer(0.4, webbrowser.open, args=(url,)).start()
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        print("\nShutting down...")
+    finally:
+        srv.server_close()
+
+
+if __name__ == "__main__":
+    main()

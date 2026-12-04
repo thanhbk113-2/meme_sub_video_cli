@@ -19,7 +19,7 @@ from .detector import (
 )
 from .layout import layout_segment, verify_layout
 from .logo_clean import clean_logo_dir, detect_logo_box
-from .lyric_erase import count_pink_pixels, erase_frame_lyrics, find_clean_refs
+from .lyric_erase import count_lyric_pixels, erase_frame_lyrics, find_clean_refs
 from .probe import (
     audio_md5,
     detect_loops,
@@ -57,7 +57,9 @@ def resolve_inputs(args) -> dict:
         loinhac, mp3 = None, None
     else:
         loinhac = args.loinhac or (os.path.join(d, "loinhac.srt") if os.path.isfile(os.path.join(d, "loinhac.srt")) else None)
-        mp3 = args.mp3 or (os.path.join(d, "nhac.mp3") if os.path.isfile(os.path.join(d, "nhac.mp3")) else None)
+        mp3 = None if getattr(args, "skip_mp3", False) else (
+            args.mp3 or (os.path.join(d, "nhac.mp3") if os.path.isfile(os.path.join(d, "nhac.mp3")) else None)
+        )
     return {"dir": d, "video": video, "dich": dich, "loinhac": loinhac, "mp3": mp3}
 
 
@@ -95,6 +97,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--dich", default=None)
     ap.add_argument("--loinhac", default=None)
     ap.add_argument("--mp3", default=None)
+    ap.add_argument("--skip-mp3", action="store_true", help="Skip merging nhac.mp3 / Step B3 background music.")
     ap.add_argument("--out-dir", default=None)
     mode_grp = ap.add_mutually_exclusive_group()
     mode_grp.add_argument("--skip-a", action="store_true", help="Skip Work A when dich.srt is intentionally omitted.")
@@ -107,6 +110,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--lyric-style", choices=["zh_vi", "vi_only"], default="zh_vi")
     ap.add_argument("--audio-mode", choices=["replace", "mix"], default="replace")
     ap.add_argument("--box", nargs=4, type=int, default=None, metavar=("X0", "Y0", "X1", "Y1"), help="Manual logo box for Step E.")
+    ap.add_argument("--lyric-box", nargs=4, type=int, default=None, metavar=("X0", "Y0", "X1", "Y1"), help="Manual lyric erase box for Step C.")
     ap.add_argument("--preview-only", action="store_true", help="Save sample preview PNGs instead of encoding MP4.")
     args = ap.parse_args(argv)
 
@@ -145,14 +149,15 @@ def main(argv: list[str] | None = None) -> None:
             else:
                 print("Step E: không có logo Bilibili", flush=True)
 
-        # Step C: Detect & erase old pink lyrics
+        # Step C: Detect & erase old lyrics (pink/blue-glow/white)
+        lyric_box = tuple(args.lyric_box) if args.lyric_box else None
         if args.only_a:
             has_old_pink, clean_refs = False, {}
             print("[3/5] Bước C: bỏ qua (--only-a)", flush=True)
         else:
             print("[3/5] Bước C: Kiểm tra & xóa lời cũ...", flush=True)
-            has_old_pink = any(count_pink_pixels(read_frame(src_dir, i), s_scale) > 20 for i in range(1, n_frames + 1, max(1, n_frames // 40)))
-            clean_refs = find_clean_refs(src_dir, scenes, s_scale) if has_old_pink else {}
+            has_old_pink = any(count_lyric_pixels(read_frame(src_dir, i), s_scale, lyric_box) > 20 for i in range(1, n_frames + 1, max(1, n_frames // 40)))
+            clean_refs = find_clean_refs(src_dir, scenes, s_scale, lyric_box) if has_old_pink else {}
 
         # Lyrics & schedule (Step B / B3)
         lyrics = parse_lyric_srt(inp["loinhac"]) if inp["loinhac"] else []
@@ -225,11 +230,12 @@ def main(argv: list[str] | None = None) -> None:
         out_w, out_h = (target_1x1, target_1x1) if args.ratio == "1x1" else (W + (W % 2), H + (H % 2))
         out_mp4, out_srt = build_output_paths(inp, do_e, has_old_pink, do_a, do_b, do_b3, args.ratio, args.out_dir)
 
+        lyric_y = max(int(round(74 * s_scale)), (title_info[0][3] + int(round(3 * s_scale))) if (do_a and title_info) else 0)
         def render_out_frame(out_i: int) -> tuple[object, object, bool]:
             orig_i = schedule[out_i - 1]
             raw = read_frame(src_dir, orig_i)
             si = next(k for k, (a, b) in enumerate(scenes) if a <= orig_i <= b)
-            clean_bgr, used_c2 = erase_frame_lyrics(raw, clean_refs[si], s_scale, orig_i) if has_old_pink else (raw, False)
+            clean_bgr, used_c2 = erase_frame_lyrics(raw, clean_refs[si], s_scale, orig_i, lyric_box) if has_old_pink else (raw, False)
 
             fg_bgr = clean_bgr
             if do_a or do_b:
@@ -240,7 +246,7 @@ def main(argv: list[str] | None = None) -> None:
                     t = (out_i - 1) / fps
                     for t0, t1, sp, xmin, xmax in lyric_sprites:
                         if t0 <= t < t1:
-                            pil_fg.alpha_composite(apply_lyric_wipe_fade(sp, xmin, xmax, W, t, t0, t1), dest=(0, int(round(74 * s_scale))))
+                            pil_fg.alpha_composite(apply_lyric_wipe_fade(sp, xmin, xmax, W, t, t0, t1), dest=(0, lyric_y))
                             break
                 fg_bgr = cv2.cvtColor(np.array(pil_fg.convert("RGB")), cv2.COLOR_RGB2BGR)
 
@@ -280,7 +286,7 @@ def main(argv: list[str] | None = None) -> None:
         for out_i in range(1, len(schedule) + 1):
             out_fr, clean_bgr, used_c2 = render_out_frame(out_i)
             c2_count += int(used_c2)
-            if has_old_pink and count_pink_pixels(clean_bgr, s_scale) > 20:
+            if has_old_pink and count_lyric_pixels(clean_bgr, s_scale, lyric_box) > 20:
                 pink_after += 1
             proc.stdin.write(out_fr.tobytes())
             show_progress("  Encode", out_i, len(schedule))

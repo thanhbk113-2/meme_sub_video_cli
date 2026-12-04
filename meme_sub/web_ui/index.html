@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meme Sub CLI</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <div>
+        <h1>Meme Sub CLI</h1>
+        <p class="muted">Giao diện chạy cục bộ: Xóa logo (E) → Xóa lời cũ (C) → Thoại (A) → Lời neon (B) → Nhạc (B3) → 1:1 (D)</p>
+      </div>
+      <span id="status-badge" class="badge idle">Sẵn sàng</span>
+    </header>
+
+    <section class="card">
+      <h2>1. Chọn nhanh Preset</h2>
+      <div class="presets">
+        <button type="button" class="preset-btn active" data-preset="1">
+          <strong>1. Đầy đủ (gốc)</strong>
+          <span>Giữ tỷ lệ gốc</span>
+        </button>
+        <button type="button" class="preset-btn" data-preset="2">
+          <strong>2. 1:1 Mờ nền sạch</strong>
+          <span>blur_clean · medium</span>
+        </button>
+        <button type="button" class="preset-btn" data-preset="3">
+          <strong>3. File & Thư mục riêng</strong>
+          <span>--video --dich --out-dir</span>
+        </button>
+        <button type="button" class="preset-btn" data-preset="4">
+          <strong>4. Preview 5 khung</strong>
+          <span>1:1 · chưa nén MP4</span>
+        </button>
+        <button type="button" class="preset-btn" data-preset="5">
+          <strong>5. Xóa logo/lời + nhạc</strong>
+          <span>--skip-a · 1:1</span>
+        </button>
+        <button type="button" class="preset-btn" data-preset="6">
+          <strong>6. Chỉ bong bóng thoại</strong>
+          <span>--only-a</span>
+        </button>
+      </div>
+    </section>
+
+    <form id="cli-form" class="grid-2">
+      <section class="card">
+        <h2>2. Đầu vào & Thư mục xuất</h2>
+
+        <label class="field">
+          <span>Thư mục làm việc (<code>--dir</code>)</span>
+          <div class="input-row">
+            <input type="text" id="dir" placeholder=".">
+            <button type="button" id="btn-scan" class="btn-sec">Quét</button>
+            <button type="button" class="btn-sec pick-btn" data-target="dir" data-kind="dir">Chọn...</button>
+          </div>
+        </label>
+
+        <label class="field">
+          <span>Video gốc (<code>--video</code>)</span>
+          <div class="input-row">
+            <input type="text" id="video" placeholder="Mặc định: videodich.mp4">
+            <select id="pick-video" class="file-select" data-target="video"><option value="">-- Từ thư mục --</option></select>
+            <button type="button" class="btn-sec pick-btn" data-target="video" data-kind="file" data-ext="mp4">Chọn...</button>
+          </div>
+        </label>
+
+        <label class="field" id="wrap-dich">
+          <span>Sub thoại (<code>--dich</code>)</span>
+          <div class="input-row">
+            <input type="text" id="dich" placeholder="Mặc định: dich.srt">
+            <select id="pick-dich" class="file-select" data-target="dich"><option value="">-- Từ thư mục --</option></select>
+            <button type="button" class="btn-sec pick-btn" data-target="dich" data-kind="file" data-ext="srt">Chọn...</button>
+          </div>
+        </label>
+
+        <label class="field" id="wrap-loinhac">
+          <span>Lời nhạc (<code>--loinhac</code>)</span>
+          <div class="input-row">
+            <input type="text" id="loinhac" placeholder="Mặc định: loinhac.srt (nếu có)">
+            <select id="pick-loinhac" class="file-select" data-target="loinhac"><option value="">-- Từ thư mục --</option></select>
+            <button type="button" class="btn-sec pick-btn" data-target="loinhac" data-kind="file" data-ext="srt">Chọn...</button>
+          </div>
+        </label>
+
+        <div class="field" id="wrap-mp3">
+          <div class="field-head">
+            <span>Nhạc nền MP3 (<code>--mp3</code>)</span>
+            <label class="inline-check"><input type="checkbox" id="skip_mp3"> Bỏ qua ghép MP3 (<code>--skip-mp3</code>)</label>
+          </div>
+          <div class="input-row">
+            <input type="text" id="mp3" placeholder="Mặc định: nhac.mp3 (nếu có)">
+            <select id="pick-mp3" class="file-select" data-target="mp3"><option value="">-- Từ thư mục --</option></select>
+            <button type="button" class="btn-sec pick-btn" data-target="mp3" data-kind="file" data-ext="mp3">Chọn...</button>
+          </div>
+        </div>
+
+        <label class="field">
+          <span>Thư mục xuất (<code>--out-dir</code>)</span>
+          <div class="input-row">
+            <input type="text" id="out_dir" placeholder="Mặc định: cùng thư mục video">
+            <button type="button" class="btn-sec pick-btn" data-target="out_dir" data-kind="dir">Chọn...</button>
+          </div>
+        </label>
+      </section>
+
+      <section class="card">
+        <h2>3. Tùy chọn xử lý</h2>
+
+        <div class="field">
+          <span>Chế độ pipeline</span>
+          <div class="radio-row">
+            <label><input type="radio" name="mode" value="full" checked> Đầy đủ</label>
+            <label><input type="radio" name="mode" value="skip_a"> Bỏ thoại (<code>--skip-a</code>)</label>
+            <label><input type="radio" name="mode" value="only_a"> Chỉ thoại (<code>--only-a</code>)</label>
+          </div>
+        </div>
+
+        <div class="row-2">
+          <label class="field">
+            <span>Tỷ lệ (<code>--ratio</code>)</span>
+            <select id="ratio">
+              <option value="keep">keep (Giữ gốc)</option>
+              <option value="1x1">1x1 (Vuông)</option>
+            </select>
+          </label>
+          <label class="field checkbox-field">
+            <input type="checkbox" id="preview_only">
+            <span>Chỉ xuất 5 ảnh xem trước (<code>--preview-only</code>)</span>
+          </label>
+        </div>
+
+        <div id="box-1x1" class="row-2 hidden">
+          <label class="field">
+            <span>Kiểu đệm 1:1 (<code>--pad</code>)</span>
+            <select id="pad">
+              <option value="blur_clean">blur_clean (Mờ nền sạch)</option>
+              <option value="blur_full">blur_full (Mờ toàn khung)</option>
+              <option value="black">black (Viền đen)</option>
+              <option value="crop">crop (Cắt giữa)</option>
+            </select>
+          </label>
+          <label class="field" id="wrap-blur">
+            <span>Độ mờ (<code>--blur</code>)</span>
+            <select id="blur">
+              <option value="light">light (Nhẹ)</option>
+              <option value="medium" selected>medium (Vừa)</option>
+              <option value="strong">strong (Mạnh)</option>
+              <option value="very_strong">very_strong (Rất mạnh)</option>
+            </select>
+          </label>
+        </div>
+
+        <details class="advanced">
+          <summary>Nâng cao (<code>--size-1x1</code>, <code>--loop-mode</code>, <code>--lyric-style</code>, <code>--audio-mode</code>, <code>--box</code>)</summary>
+          <div class="row-2 adv-grid">
+            <label class="field">
+              <span>Kích thước 1:1 (<code>--size-1x1</code>)</span>
+              <input type="number" id="size_1x1" min="16" step="2" placeholder="Mặc định: bằng chiều rộng gốc">
+            </label>
+            <label class="field">
+              <span>Lặp/Cắt video (<code>--loop-mode</code>)</span>
+              <select id="loop_mode">
+                <option value="extend" selected>extend (Kéo dài khớp nhạc)</option>
+                <option value="cut">cut (Giữ nguyên độ dài)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Kiểu lời nhạc (<code>--lyric-style</code>)</span>
+              <select id="lyric_style">
+                <option value="zh_vi" selected>zh_vi (Trung + Việt)</option>
+                <option value="vi_only">vi_only (Chỉ tiếng Việt)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Âm thanh MP3 (<code>--audio-mode</code>)</span>
+              <select id="audio_mode">
+                <option value="replace" selected>replace (Thay âm gốc)</option>
+                <option value="mix">mix (Trộn 18% âm gốc)</option>
+              </select>
+            </label>
+          </div>
+          <label class="field">
+            <span>Tọa độ logo thủ công (<code>--box X0 Y0 X1 Y1</code>)</span>
+            <input type="text" id="box" placeholder="Ví dụ: 12 10 180 60">
+          </label>
+        </details>
+      </section>
+    </form>
+
+    <section class="card" id="box-editor-card">
+      <div class="log-head">
+        <h2>3b. Kéo thả ô chọn vùng xóa (4 góc trên khung video)</h2>
+        <div class="actions">
+          <button type="button" id="btn-load-frame" class="btn-sec">Tải khung</button>
+          <button type="button" id="btn-default-box" class="btn-sec">Khung mặc định</button>
+          <button type="button" id="btn-clear-box" class="btn-sec">Xóa ô đang chọn</button>
+        </div>
+      </div>
+      <div class="row-2">
+        <div class="field">
+          <span>Đang chỉnh sửa</span>
+          <div class="radio-row">
+            <label><input type="radio" name="box_target" value="lyric_box" checked> Vùng xóa lời nhạc (<code>--lyric-box</code>)</label>
+            <label><input type="radio" name="box_target" value="box"> Vùng xóa logo (<code>--box</code>)</label>
+          </div>
+        </div>
+        <div class="field">
+          <span>Phát / Tua xem frame (<span id="frame-time-lbl">0.0s / 0.0s</span>)</span>
+          <div class="input-row">
+            <button type="button" id="btn-play-pause" class="btn-pri">▶ Phát</button>
+            <button type="button" id="btn-step-back" class="btn-sec">-1s</button>
+            <button type="button" id="btn-step-fwd" class="btn-sec">+1s</button>
+            <input type="range" id="frame-time" min="0" max="10" step="0.05" value="0">
+          </div>
+        </div>
+      </div>
+      <div class="row-2">
+        <label class="field">
+          <span>Vùng xóa lời (<code>--lyric-box X0 Y0 X1 Y1</code>)</span>
+          <input type="text" id="lyric_box" placeholder="Tự động (hoặc kéo thả ô bên dưới)">
+        </label>
+        <div class="field">
+          <span>Hướng dẫn</span>
+          <span class="muted">Bấm Phát để xem video chạy dưới ô vuông, Tạm dừng rồi kéo 4 góc hoặc giữa ô để chỉnh vùng xóa.</span>
+        </div>
+      </div>
+      <div class="stage-wrap">
+        <div id="frame-stage" class="frame-stage hidden">
+          <video id="frame-video" preload="metadata" playsinline></video>
+          <div id="drag-box" class="drag-box hidden">
+            <span id="drag-label" class="drag-label"></span>
+            <div class="handle nw" data-h="nw"></div>
+            <div class="handle ne" data-h="ne"></div>
+            <div class="handle sw" data-h="sw"></div>
+            <div class="handle se" data-h="se"></div>
+          </div>
+        </div>
+        <div id="stage-empty" class="muted">Chưa tải khung video. Bấm "Tải khung" (hoặc chọn video) để hiện ảnh kéo thả.</div>
+      </div>
+    </section>
+
+    <section class="card cmd-bar">
+      <code id="cmd-preview">python -m meme_sub.cli</code>
+      <div class="actions">
+        <button type="button" id="btn-copy" class="btn-sec">Copy lệnh</button>
+        <button type="button" id="btn-stop" class="btn-danger" disabled>Dừng</button>
+        <button type="button" id="btn-run" class="btn-pri">Chạy CLI</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="log-head">
+        <h2>4. Tiến trình & Kết quả</h2>
+        <button type="button" id="btn-open-dir" class="btn-sec hidden">Mở thư mục xuất</button>
+      </div>
+      <pre id="log-box" class="log-box">Sẵn sàng. Chọn preset hoặc chỉnh thông số rồi bấm "Chạy CLI".</pre>
+
+      <div id="preview-wrap" class="result-block hidden">
+        <h3>Ảnh Preview (5 mốc khung)</h3>
+        <div id="preview-grid" class="preview-grid"></div>
+      </div>
+
+      <div id="video-wrap" class="result-block hidden">
+        <h3>Video kết quả</h3>
+        <div id="output-meta" class="muted meta-line"></div>
+        <video id="video-player" controls preload="metadata"></video>
+      </div>
+    </section>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>

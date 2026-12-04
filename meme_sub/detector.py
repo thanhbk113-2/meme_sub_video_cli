@@ -80,7 +80,14 @@ def write_dialog_srt(path: str, entries: list[tuple[float, float, str]]) -> None
             f.write(f"{idx}\n{fmt_srt_time(t0)} --> {fmt_srt_time(t1)}\n{txt}\n\n")
 
 
-def _extract_boxes(imgs: list[np.ndarray], ymin: int, ymax: int, is_yellow: bool, s_scale: float) -> list[tuple[int, int, int, int]]:
+def _extract_boxes(
+    imgs: list[np.ndarray],
+    ymin: int,
+    ymax: int,
+    is_yellow: bool,
+    s_scale: float,
+    allow_red: bool = False,
+) -> list[tuple[int, int, int, int]]:
     W = imgs[0].shape[1]
     ms = []
     k9 = max(5, int(round(9 * s_scale)) | 1)
@@ -89,7 +96,13 @@ def _extract_boxes(imgs: list[np.ndarray], ymin: int, ymax: int, is_yellow: bool
         B, G, R = sub[:, :, 0].astype(int), sub[:, :, 1].astype(int), sub[:, :, 2].astype(int)
         dark = (B < 55) & (G < 55) & (R < 55)
         near_dark = cv2.dilate(dark.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k9, k9))) > 0
-        fg = ((R > 175) & (G > 140) & (B < 95) if is_yellow else (R > 220) & (G > 220) & (B > 220)) & near_dark
+        if is_yellow:
+            color = (R > 175) & (G > 140) & (B < 95)
+            if allow_red:
+                color = color | ((R > 165) & (G < 95) & (B < 95))
+        else:
+            color = (R > 220) & (G > 220) & (B > 220)
+        fg = color & near_dark
         ms.append(fg)
     stable = np.mean(ms, axis=0) > 0.75
     dx = max(12, int(round(22 * s_scale)))
@@ -119,7 +132,7 @@ def _extract_boxes(imgs: list[np.ndarray], ymin: int, ymax: int, is_yellow: bool
 def detect_title_box(frames_dir: str, H: int, W: int) -> tuple[int, int, int, int]:
     s_scale = H / 720.0
     im1 = read_frame(frames_dir, 1)
-    boxes = _extract_boxes([im1], 0, int(95 * s_scale), is_yellow=True, s_scale=s_scale)
+    boxes = _extract_boxes([im1], 0, int(105 * s_scale), is_yellow=True, s_scale=s_scale, allow_red=True)
     if boxes:
         x0 = min(b[0] for b in boxes)
         y0 = min(b[1] for b in boxes)
