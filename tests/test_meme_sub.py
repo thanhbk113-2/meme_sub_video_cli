@@ -164,6 +164,54 @@ def test_only_a_ignores_lyrics_mp3_and_conflicts_skip_a(tmp_path):
     assert inp2["mp3"] is None
 
 
+@pytest.mark.parametrize("speech, expected", [(True, "LỆCH"), (False, "ok")])
+def test_dry_run_checks_raw_frames_without_cleaning_or_rendering(tmp_path, monkeypatch, capsys, speech, expected):
+    import cv2
+    from meme_sub import cli
+
+    (tmp_path / "videodich.mp4").write_bytes(b"video")
+    srt = "1\n00:00:00,000 --> 00:00:01,000\nTiêu đề\n\n"
+    if speech:
+        srt += "2\n00:00:00,000 --> 00:00:01,000\n[Người nói] Xin chào\n"
+    (tmp_path / "dich.srt").write_text(srt, encoding="utf-8")
+    monkeypatch.setenv("MEME_SUB_FRAME_CACHE_MB", "0")
+    monkeypatch.setattr(cli, "probe_media", lambda path: {
+        "width": 960, "height": 720, "fps": 4.0, "fps_str": "4/1",
+        "nb_frames": 4, "duration": 1.0, "has_audio": False, "audio_duration": 0.0,
+    })
+
+    def extract(video, raw_dir, start):
+        import os
+        os.makedirs(raw_dir)
+        frame = np.full((720, 960, 3), 140, dtype=np.uint8)
+        for i in range(1, 5):
+            cv2.imencode(".png", frame)[1].tofile(os.path.join(raw_dir, f"{i:06d}.png"))
+        return 4
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("dry-run must not clean frames, require fonts, or render output")
+
+    monkeypatch.setattr(cli, "extract_frames", extract)
+    for name in ("validate_vn_font", "detect_logo_box", "clean_logo_dir", "count_lyric_pixels",
+                 "find_clean_refs", "detect_title_box", "layout_segment", "build_ffmpeg_cmd",
+                 "build_output_paths"):
+        monkeypatch.setattr(cli, name, forbidden)
+    cli.main(["--dir", str(tmp_path), "--dry-run", "--preview-only"])
+    output = capsys.readouterr().out
+    assert f"boxes=0 cues={int(speech)} labels=0 {expected}" in output
+    assert f"lệch boxes/cues: {int(speech)}/1 subsegment" in output
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["dich.srt", "videodich.mp4"]
+
+
+def test_dry_run_rejects_skip_a(tmp_path, capsys):
+    from meme_sub.cli import main
+
+    with pytest.raises(SystemExit) as exc:
+        main(["--dir", str(tmp_path), "--dry-run", "--skip-a"])
+    assert exc.value.code == 2
+    assert "--dry-run" in capsys.readouterr().err
+
+
 def test_detect_title_box_includes_red_suffix_and_erases_blue_glow(tmp_path):
     import cv2
     from meme_sub.detector import detect_title_box
@@ -190,6 +238,35 @@ def test_detect_title_box_includes_red_suffix_and_erases_blue_glow(tmp_path):
     assert count_lyric_pixels(im, 1.0, lbox) > 50
     erased, _ = erase_frame_lyrics(im, clean, 1.0, frame_idx=1, lyric_box=lbox)
     assert count_lyric_pixels(erased, 1.0, lbox) == 0
+
+
+def test_layout_wraps_staggered_dialogs_at_360p():
+    draw = ImageDraw.Draw(Image.new("RGBA", (480, 360)))
+    items = [
+        ("dialog", (19, 111, 116, 131), "Dám cướp hết spotlight của mình…", "Gia Hào"),
+        ("dialog", (128, 198, 249, 218), "Chắc chắn là quên lời rồi.", "Con nuôi"),
+        ("dialog", (258, 219, 449, 239), "Không báo trước mà dám hát kiểu này à?", "Bạn cùng bàn"),
+    ]
+    built = layout_segment(draw, items, 480, 360, 0.5)
+    verify_layout((20, 10, 450, 30), (14, 4, 456, 36), [(417, 510, 0, built)], 480, 360, 0.5)
+
+
+def test_white_dialog_fragments_join_without_merging_distant_speakers():
+    import cv2
+    from meme_sub.detector import _extract_boxes
+
+    frame = np.full((360, 480, 3), 140, dtype=np.uint8)
+    for x in (50, 71, 91):
+        cv2.putText(frame, "?", (x, 278), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (0, 0, 0), 4)
+        cv2.putText(frame, "?", (x, 278), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 1)
+    for x, y, w in ((120, 160, 190), (300, 262, 150)):
+        cv2.rectangle(frame, (x - 2, y - 2), (x + w + 2, y + 18), (0, 0, 0), -1)
+        cv2.rectangle(frame, (x, y), (x + w, y + 16), (255, 255, 255), -1)
+    boxes = _extract_boxes([frame], 90, 287, False, 0.5)
+    assert len(boxes) == 3
+    assert boxes[0][0] < 55 and boxes[0][2] > 95
+    assert boxes[1][1] < 170
+    assert boxes[2][0] > 290
 
 
 def test_extended_truncated_subsegment_and_sparse_white_blob_filter(tmp_path):

@@ -57,7 +57,7 @@ def compute_bubble_box(
     tw, th, _, _ = measure_multiline(draw, text, font, max(2, int(round(4 * s_scale))))
     pad_x = int(round((14 if kind in ("dialog", "title") else 12) * s_scale))
     pad_y = int(round((9 if kind in ("dialog", "title") else 6) * s_scale))
-    min_margin = max(12, int(round(14 * s_scale)))  # >= 7px per side on orig
+    min_margin = max(6, int(round(14 * s_scale)))  # >= 7px per side on orig at 720p
     req_w = max(tw + 2 * pad_x, (ox1 - ox0) + min_margin)
     req_h = max(th + 2 * pad_y, (oy1 - oy0) + min_margin)
     cx, cy = (ox0 + ox1) / 2.0, (oy0 + oy1) / 2.0
@@ -67,7 +67,7 @@ def compute_bubble_box(
     by1 = by0 + round(req_h)
 
     edge = max(2, int(round((4 if kind == "title" else 8) * s_scale)))
-    req_pad = max(6, int(round(6 * s_scale)))
+    req_pad = max(3, int(round(6 * s_scale)))
     bx0, by0, bx1, by1 = int(bx0), int(by0), int(bx1), int(by1)
     lim_l = min(edge, max(0, ox0 - req_pad))
     lim_r = max(W - edge, min(W - 1, ox1 + req_pad))
@@ -93,7 +93,7 @@ def _overlaps(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> boo
 
 
 def _nudge_vertical_overlaps(built: list, W: int, H: int, s_scale: float) -> None:
-    req_pad = max(6, int(round(6 * s_scale)))
+    req_pad = max(3, int(round(6 * s_scale)))
     edge = max(4, int(round(8 * s_scale)))
     lyric_floor = int(165 * s_scale)
     gap = max(2, int(round(2 * s_scale)))
@@ -123,6 +123,15 @@ def _nudge_vertical_overlaps(built: list, W: int, H: int, s_scale: float) -> Non
                 built[hi] = (*built[hi][:2], (b_hi[0], b_hi[1] - mv_hi, b_hi[2], b_hi[3] - mv_hi), *built[hi][3:])
             if mv_lo > 0:
                 built[lo] = (*built[lo][:2], (b_lo[0], b_lo[1] + mv_lo, b_lo[2], b_lo[3] + mv_lo), *built[lo][3:])
+            if _overlaps(built[i][2], built[j][2]):
+                left, right = (i, j) if built[i][1][0] <= built[j][1][0] else (j, i)
+                lb, rb = built[left][2], built[right][2]
+                lo_orig, ro_orig = built[left][1], built[right][1]
+                need_x = lb[2] - rb[0] + gap
+                move_l = min(need_x, max(0, min(lb[2] - lo_orig[2] - req_pad, lb[0] - edge)))
+                move_r = min(need_x - move_l, max(0, min(ro_orig[0] - req_pad - rb[0], W - edge - rb[2])))
+                built[left] = (*built[left][:2], (lb[0] - move_l, lb[1], lb[2] - move_l, lb[3]), *built[left][3:])
+                built[right] = (*built[right][:2], (rb[0] + move_r, rb[1], rb[2] + move_r, rb[3]), *built[right][3:])
 
 
 def layout_segment(
@@ -139,7 +148,7 @@ def layout_segment(
         built = []
         for kind, orig, text, role in items:
             font = f_dlg if kind == "dialog" else f_lbl
-            max_w = max(orig[2] - orig[0] + int(30 * s_scale), int(220 * s_scale))
+            max_w = max(orig[2] - orig[0], int(220 * s_scale))
             txt = wrap_text(draw, text, font, max_w=max_w, max_lines=3) if kind == "dialog" else text
             box = compute_bubble_box(draw, kind, orig, txt, font, W, H, s_scale)
             built.append((kind, orig, box, txt, font, role))
@@ -181,7 +190,7 @@ def verify_layout(
     H: int,
     s_scale: float,
 ) -> None:
-    req_pad = max(6, int(round(6 * s_scale)))
+    req_pad = max(3, int(round(6 * s_scale)))
     title_edge = max(2, int(round(4 * s_scale)))
     edge = max(4, int(round(8 * s_scale)))
     lyric_floor = int(165 * s_scale)

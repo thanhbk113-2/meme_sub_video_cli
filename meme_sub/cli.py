@@ -228,9 +228,13 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--keep-old-outputs", action="store_true", help="Keep earlier output variants for the same video instead of replacing them.")
     args = ap.parse_args(argv)
 
+    if args.dry_run and args.skip_a:
+        ap.error("--dry-run cannot be combined with --skip-a")
+
     inp = resolve_inputs(args)
-    validate_vn_font(FONT_UI_BOLD, 25)
-    validate_vn_font(FONT_LYRIC_VI, 26)
+    if not args.dry_run:
+        validate_vn_font(FONT_UI_BOLD, 25)
+        validate_vn_font(FONT_LYRIC_VI, 26)
 
     meta = probe_media(inp["video"])
     W, H, fps = meta["width"], meta["height"], meta["fps"]
@@ -276,9 +280,10 @@ def main(argv: list[str] | None = None) -> None:
 
         # Step E: Bilibili / static corner overlay
         src_dir = raw_dir
-        if args.only_a:
+        if args.only_a or args.dry_run:
             logo_box, do_e = None, False
-            print("[2/5] Bước E: bỏ qua (--only-a)", flush=True)
+            reason = "--dry-run" if args.dry_run else "--only-a"
+            print(f"[2/5] Bước E: bỏ qua ({reason})", flush=True)
         else:
             print("[2/5] Bước E: Dò logo góc...", flush=True)
             if args.box:
@@ -303,9 +308,10 @@ def main(argv: list[str] | None = None) -> None:
 
         # Step C: Detect & erase old lyrics (pink/blue-glow/white)
         lyric_box = tuple(args.lyric_box) if args.lyric_box else None
-        if args.only_a:
+        if args.only_a or args.dry_run:
             has_old_pink, clean_refs = False, {}
-            print("[3/5] Bước C: bỏ qua (--only-a)", flush=True)
+            reason = "--dry-run" if args.dry_run else "--only-a"
+            print(f"[3/5] Bước C: bỏ qua ({reason})", flush=True)
         else:
             print("[3/5] Bước C: Kiểm tra & xóa lời cũ...", flush=True)
             has_old_pink = any(count_lyric_pixels(read_frame(src_dir, i), s_scale, lyric_box) > 20 for i in range(1, n_frames + 1, max(1, n_frames // 40)))

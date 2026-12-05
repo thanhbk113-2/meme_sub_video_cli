@@ -116,7 +116,24 @@ QUY TẮC BẮT BUỘC ĐỂ KHỚP ĐÚNG CODE `meme_sub`:
    - KHÔNG làm tròn máy móc về 1s, 2s, 3s nếu video đổi chữ ở mốc khác.
    - KHÔNG kéo một cue xuyên qua lúc số hộp trắng thay đổi, vì code sẽ ghép lời cũ sang trạng thái mới.
    - Các cue cùng một trạng thái phải dùng CÙNG `t0 --> t1`.
-   - Nếu chữ đứng yên lâu thì kéo dài đúng thời gian chữ còn hiển thị; nếu chữ đổi nhanh thì cue ngắn theo đúng nhịp đổi.
+   - Nếu chữ đứng yên lâu thì kéo dài đúng thời gian chữ còn hiển thị;   nếu chữ đổi nhanh thì cue ngắn theo đúng nhịp đổi.
+   KIỂM TRA THỜI GIAN THEO TỪNG HỘP CHỮ:
+   - Mỗi cụm chữ trắng viền đen riêng biệt trong vùng thoại là một hộp,
+  kể cả chữ độc thoại, suy nghĩ hoặc chữ không có nền trắng.
+   - Ghi thời gian xuất hiện và biến mất của từng hộp theo hình ảnh.
+  Không tự giả định mọi hộp xuất hiện hoặc biến mất cùng lúc.
+   - Khi một hộp xuất hiện, biến mất, đổi nội dung hoặc đổi vị trí,
+  tách trạng thái và tạo lại các cue đang hiển thị trong trạng thái đó.
+   - Kiểm tra lại từng mốc thay đổi bằng cách xem các khung liền trước và sau.
+  Không đoán thời gian nếu không thể quan sát khung hình.
+   - Kiểm tra riêng từng lần lặp cảnh. Không mặc định thời gian lặp
+  hoặc nội dung chữ giống lần trước.
+   - Với mỗi trạng thái, sắp xếp cue thoại theo vị trí tâm hộp từ trái
+  sang phải; nếu tâm ngang nhau thì từ trên xuống dưới.
+   - Trước khi xuất, đối chiếu lại từng trạng thái với video:
+  thời gian, số hộp, thứ tự, tên vai và nội dung.
+   - Nếu không xem được video theo khung hình hoặc không xác định được
+  thời gian, nói rõ giới hạn; không bịa ra SRT có vẻ chính xác.
 
 7. THỨ TỰ TRÁI → PHẢI, TRÊN → DƯỚI:
    - Cue thoại trong cùng trạng thái phải viết đúng thứ tự hộp trắng từ TRÁI sang PHẢI; nếu ngang nhau thì từ TRÊN xuống DƯỚI.
@@ -183,7 +200,7 @@ Trong giao diện có sẵn:
 - **Cắt MP3**: cắt/hủy cắt file MP3 theo giây (giữ bản gốc `.bak`), nghe thử ngay trong trình duyệt; tích `--sync` để cắt đầu video cho khớp độ dài MP3.
 - **Xem trước đồng bộ**: khi đã chọn MP3 và tích `--sync`, bấm **Dựng preview** để xem trước đoạn đã cắt/lặp (480p, mặc định 60 giây đầu; tích **Toàn bộ độ dài** để dựng hết, chậm hơn). Preview lưu tại `<dir>/.meme_sub_preview/sync_preview.mp4`.
 - **Sửa SRT**: đọc/sửa/lưu `dich.srt` và `loinhac.srt` (tự tạo `.bak` trong `.meme_sub_files/backups/` cạnh file nguồn, mở được bằng Notepad).
-- **Chạy thử (`--dry-run`)**: in số hộp thoại trắng (`boxes`), cue thoại SRT (`cues`) và cue chỉ có nhãn (`labels`) theo từng đoạn, rồi dừng trước tạo ảnh/MP4. `LỆCH` nghĩa là số hộp và cue khác nhau; `ok` chỉ xác nhận số lượng, không xác nhận nội dung hay nhân vật. Vẫn cần tách khung và đủ dung lượng ổ đĩa. Chỉ dùng khi bật Bước A, không kết hợp `--skip-a`; nếu tích cả `--preview-only`, dry-run dừng trước khi xuất PNG.
+- **Chạy thử (`--dry-run`)**: in số hộp thoại trắng (`boxes`), cue thoại SRT (`cues`) và cue chỉ có nhãn (`labels`) theo từng đoạn, rồi dừng trước tạo ảnh/MP4. `LỆCH` nghĩa là số hộp và cue khác nhau; `ok` chỉ xác nhận số lượng, không xác nhận nội dung hay nhân vật. Chỉ dò hộp thoại trên khung gốc, bỏ qua dò/xóa logo, dò/xóa lời cũ và kiểm tra font; vẫn cần tách khung và đủ dung lượng ổ đĩa. Giữ lịch cắt/lặp theo MP3, lời nhạc và `--sync` để đối chiếu đúng thời gian xuất. Chỉ dùng khi bật Bước A, CLI từ chối kết hợp `--skip-a`; nếu tích cả `--preview-only`, dry-run dừng trước khi xuất PNG.
 - **Xóa file tải & sao lưu**: chỉ xóa `.meme_sub_files/` sau xác nhận; không cho xóa khi CLI đang chạy.
 
 > Lưu ý: máy cần `ffmpeg` trong `PATH` để tải/ghép MP4 và MP3.
@@ -222,7 +239,7 @@ Mặc định xuất cạnh video nguồn; riêng video tải trong `.meme_sub_f
 | `--lyric-box`                             | `X0 Y0 X1 Y1`                              | tự dò          | Chỉ định tay vùng lời nhạc cũ cần xóa                                           |
 | `--labels`                                | `"Tên1, Tên2"`                             | tắt            | Gán tên trái→phải cho nhãn vàng không thoại                                     |
 | `--preview-only`                          | flag                                       | tắt            | Xuất ảnh PNG kiểm tra nhanh                                                     |
-| `--dry-run`                              | flag                                       | tắt            | In số hộp trắng/cue từng đoạn rồi dừng trước render (cần Bước A)                 |
+| `--dry-run`                               | flag                                       | tắt            | In số hộp trắng/cue từng đoạn rồi dừng trước render (cần Bước A)                |
 | `--keep-old-outputs`                      | flag                                       | tắt            | Giữ các bản xuất cũ của cùng video (mặc định tự xóa, chỉ giữ bản mới nhất)      |
 
 ---
@@ -236,13 +253,11 @@ Mặc định xuất cạnh video nguồn; riêng video tải trong `.meme_sub_f
 - **`[WARN] Seg ... white boxes vs SRT cues`**: bộ khớp chia đoạn tại mốc cue SRT để tránh mất thoại ngắn trong cảnh dài; vẫn cần mốc SRT bám đúng lúc chữ xuất hiện/thay đổi, không làm tròn giây máy móc. Cảnh có chữ thay đổi bên trong một cue cũng có thể bị dò thiếu hộp. Cụ thể, số câu thoại trong `dich.srt` tại mốc đó khác số hộp chữ trắng dò được trên khung; kiểm tra lại mốc thời gian hoặc thứ tự trái→phải trong `dich.srt`.
 - **Chạy kiểm tra tự động**: `python -m pytest`
 
-
 ### Dọn file tải và bản sao lưu
 
 File tải mới từ Bilibili/TikTok nằm trong `.meme_sub_files/downloads/` của thư mục làm việc. Bản sao lưu mới khi sửa SRT hoặc cắt MP3 nằm trong `.meme_sub_files/backups/`. Video và SRT kết quả mặc định vẫn xuất ra thư mục làm việc, không nằm trong thư mục dọn rác.
 
 Nút **Xóa file tải & sao lưu** yêu cầu xác nhận rồi xóa riêng `.meme_sub_files/`; bị chặn khi CLI đang chạy. Xóa là vĩnh viễn: mất file tải và khả năng khôi phục từ bản sao lưu. File cũ ở ngoài thư mục này giữ nguyên; bản sao lưu MP3 cũ vẫn dùng được để hủy cắt.
-
 
 ### Dung lượng cache và dữ liệu tạm
 

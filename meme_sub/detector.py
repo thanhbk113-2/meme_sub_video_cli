@@ -182,6 +182,20 @@ def _extract_boxes(
         if (x1 - x0) < min_w or (y1 - y0) < min_h:
             continue
         out.append((x0, y0, x1, y1))
+    if not is_yellow:
+        # Join spaced punctuation and detached glyph parts after the sparse-detail filter.
+        gap = max(6, int(round(22 * s_scale)))
+        merged = []
+        for box in sorted(out):
+            x0, y0, x1, y1 = box
+            for i, (a0, b0, a1, b1) in enumerate(merged):
+                overlap_y = min(y1, b1) - max(y0, b0)
+                if x0 - a1 <= gap and overlap_y >= 0.5 * min(y1 - y0, b1 - b0):
+                    merged[i] = (min(x0, a0), min(y0, b0), max(x1, a1), max(y1, b1))
+                    break
+            else:
+                merged.append(box)
+        out = merged
     return sorted(out, key=lambda b: ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0))
 
 
