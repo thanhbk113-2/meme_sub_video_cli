@@ -300,6 +300,19 @@ def test_yellow_label_with_compressed_gray_outline():
     assert len(_extract_boxes([frame], 80, 357, True, 0.5)) == 1
 
 
+def test_yellow_label_rejects_orange_costume_trim():
+    import cv2
+    from meme_sub.detector import _extract_boxes
+
+    frame = np.full((720, 960, 3), 140, dtype=np.uint8)
+    for x, color in ((100, (25, 195, 250)), (500, (15, 220, 250))):
+        cv2.rectangle(frame, (x - 3, 370), (x + 43, 403), (0, 0, 0), -1)
+        cv2.rectangle(frame, (x, 373), (x + 40, 400), color, -1)
+    boxes = _extract_boxes([frame] * 7, 160, 715, True, 1.0)
+    assert len(boxes) == 1
+    assert boxes[0][0] >= 495
+
+
 def test_yellow_label_does_not_absorb_nearby_stage_detail():
     import cv2
     from meme_sub.detector import _extract_boxes

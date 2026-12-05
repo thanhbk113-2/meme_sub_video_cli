@@ -1,47 +1,49 @@
 1
-00:00:00,150 --> 00:00:02,650
-Chắc còn nhớ những ký ức phai nhòa
+00:00:00,000 --> 00:00:02,000
+我好想独自站在
+Ta muốn một mình đứng trên
 
 2
-00:00:02,750 --> 00:00:05,750
-Chắc người vẫn ngồi đó với khóe mắt đắn đo
+00:00:02,000 --> 00:00:04,700
+那三尺红台
+Sân khấu hồng ba thước kia
 
 3
-00:00:05,850 --> 00:00:08,850
-Nỗi buồn vẫn còn đấy khi ta viết tâm tình
+00:00:04,700 --> 00:00:07,800
+等你来为我喝一声倒彩
+Đợi người đến chê cười ta một tiếng
 
 4
-00:00:08,950 --> 00:00:11,950
-Pha mực loan tô lên bức tranh thêu mình
+00:00:07,800 --> 00:00:09,800
+赐我一场相爱
+Ban cho ta một mối tình si
 
 5
-00:00:12,050 --> 00:00:15,150
-Ta nghe tim mình đớn đau, người bước mau
+00:00:09,800 --> 00:00:11,800
+怎么你又匆匆的离开
+Sao người lại vội vã rời đi
 
 6
-00:00:15,250 --> 00:00:18,250
-Này người thương của tôi ơi, tôi thương nàng đã lâu
+00:00:11,800 --> 00:00:13,800
+赐我一场痛快
+Ban cho ta một lần dứt khoát
 
 7
-00:00:18,350 --> 00:00:21,450
-Bao nhiêu câu thề trước kia, về lúc khuya
+00:00:13,800 --> 00:00:15,800
+怎么剩我迟迟难释怀
+Sao chỉ còn mình ta mãi chẳng nguôi
 
 8
-00:00:21,550 --> 00:00:24,550
-Ân tình chân thành phai phôi trôi qua thăng trầm sẻ chia
+00:00:15,800 --> 00:00:17,800
+赐我一场期待
+Ban cho ta một niềm mong chờ
 
 9
-00:00:24,650 --> 00:00:27,650
-Bao nhiêu yêu thương bay theo gió cuốn mây trôi về đâu
+00:00:17,800 --> 00:00:19,800
+怎么彼此走散在人海
+Sao lại lạc mất nhau giữa biển người
 
 10
-00:00:27,750 --> 00:00:30,750
-Đêm thâu len vào bóng tối đưa ta chìm sâu chẳng tìm thấy nhau
-
-11
-00:00:30,850 --> 00:00:33,850
-Lê đôi chân vội vàng, kêu tên tôi muộn màng
-
-12
-00:00:33,950 --> 00:00:35,000
-Ai vội mang theo...
+00:00:19,800 --> 00:00:25,000
+知道当初何必谈未来
+Biết thế ngày xưa đừng hẹn chuyện tương lai

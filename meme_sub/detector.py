@@ -150,7 +150,8 @@ def _extract_boxes(
         dark = (B < 65) & (G < 65) & (R < 65)
         near_dark = cv2.dilate(dark.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k9, k9))) > 0
         if is_yellow:
-            color = (R > 175) & (G > 140) & (B < 95)
+            # Reject orange costume trim that otherwise forms nested false label boxes.
+            color = (R > 175) & (G > 140) & (B < 95) & (R - G < 45)
             if allow_red:
                 color = color | ((R > 165) & (G < 95) & (B < 95))
         else:

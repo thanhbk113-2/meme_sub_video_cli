@@ -1,75 +1,131 @@
 1
-00:00:00,000 --> 00:00:35,770
-Khi bạn làm phát thanh viên lại bật nhạc thất tình ngay lễ tốt nghiệp
+00:00:00,000 --> 00:00:24,530
+Khi bạn và bạn thân hát hai phong cách khác nhau
 
 2
-00:00:00,000 --> 00:00:01,270
-[Bạn] Mở bài "ký ức phai nhòa" tiễn cả trường ra trường luôn!
+00:00:00,000 --> 00:00:03,000
+[Giám khảo] Lúc nãy hai em hát cũng ổn đấy chứ
 
 3
-00:00:01,270 --> 00:00:04,330
-[Đàn em] Ủa nay đổi sang nhạc thất tình à?
+00:00:00,000 --> 00:00:03,000
+[Đối thủ] Mấy người lấy gì ra so với tôi!
 
 4
-00:00:01,270 --> 00:00:04,330
-[Đàn em] Bài Cô Dũng Giả của thầy hiệu trưởng bay màu rồi~
+00:00:00,000 --> 00:00:03,000
+[Bạn thân]
 
 5
-00:00:04,330 --> 00:00:07,400
-[Chủ nhiệm] Ủa giọng này quen quen, của Memeblood hả?
+00:00:00,000 --> 00:00:03,000
+[Bạn]
 
 6
-00:00:04,330 --> 00:00:07,400
-[GV âm nhạc] Sao tự dưng bật bài "khóe mắt đắn đo" suy vậy trời!
+00:00:03,000 --> 00:00:06,000
+[Giám khảo] Tôi cứ thấy sai sai chỗ nào ấy…
 
 7
-00:00:07,400 --> 00:00:10,470
-[Chủ nhiệm] Nghe câu "nỗi buồn vẫn còn đấy" đúng tâm trạng tiễn học sinh…
+00:00:03,000 --> 00:00:06,000
+[Đối thủ] Biết điều thì tự nhận thua đi!
 
 8
-00:00:07,400 --> 00:00:10,470
-[GV âm nhạc] Thế cô có nỡ xa tụi nhỏ không?
+00:00:03,000 --> 00:00:06,000
+[Bạn thân]
 
 9
-00:00:10,470 --> 00:00:13,530
-[Bạn] Nghe tới đoạn "tim mình đớn đau" là thấy thanh xuân ùa về!
+00:00:03,000 --> 00:00:06,000
+[Bạn]
 
 10
-00:00:13,530 --> 00:00:16,600
-[Bạn] Bài "người thương của tôi ơi" là thanh xuân của cả khóa đấy!
+00:00:06,000 --> 00:00:09,000
+[Giám khảo] Hai người hát hai kiểu khác hẳn nhau luôn
 
 11
-00:00:16,600 --> 00:00:19,670
-[Hiệu trưởng] Thôi bật nhạc thất tình cũng được, nay tha cho mấy đứa một lần!
+00:00:06,000 --> 00:00:09,000
+[Đối thủ] Ủa tôi không nghe nhầm đấy chứ
 
 12
-00:00:19,670 --> 00:00:22,730
-[Bạn học] Nghe nhạc buồn tự dưng muốn đứng ngắm lại ngôi trường…
+00:00:06,000 --> 00:00:09,000
+[Bạn thân]
 
 13
-00:00:19,670 --> 00:00:22,730
-[Bạn học] Ủa sao cậu cũng ra đây thấm nhạc giống tớ?
+00:00:06,000 --> 00:00:09,000
+[Bạn]
 
 14
-00:00:22,730 --> 00:00:25,800
-[Bạn học] Khúc "thăng trầm sẻ chia" làm tớ khóc luôn rồi nè!
+00:00:09,000 --> 00:00:12,000
+[Giám khảo] Cách biểu diễn mới mẻ thật đấy
 
 15
-00:00:22,730 --> 00:00:25,800
-[Bạn học] Nín đi, rồi tụi mình còn gặp lại nhau mà!
+00:00:09,000 --> 00:00:12,000
+[Đối thủ] Sao hai đứa nó phối hợp ăn ý thế
 
 16
-00:00:25,800 --> 00:00:28,870
-[Bạn] Lần cuối ngồi phòng phát thanh kéo beat "gió cuốn mây trôi" luôn!
+00:00:09,000 --> 00:00:12,000
+[Bạn thân]
 
 17
-00:00:28,870 --> 00:00:31,930
-[Chủ nhiệm] Nghe "chẳng tìm thấy nhau" mà bảo không lưu luyến là nói dối đấy
+00:00:09,000 --> 00:00:12,000
+[Bạn]
 
 18
-00:00:28,870 --> 00:00:31,930
-[GV âm nhạc] Giá mà thời gian trôi chậm lại chút để nghe nốt bài này!
+00:00:12,000 --> 00:00:15,000
+[Giám khảo] Trong lòng tôi đã có lựa chọn rồi
 
 19
-00:00:31,930 --> 00:00:35,770
-[Bạn] Khép lại câu "ai vội mang theo…", chúc cả lớp tương lai rực rỡ!
+00:00:12,000 --> 00:00:15,000
+[Đối thủ] Chẳng phải vừa bảo hạng nhất vẫn là tôi sao?
+
+20
+00:00:12,000 --> 00:00:15,000
+[Bạn thân]
+
+21
+00:00:12,000 --> 00:00:15,000
+[Bạn]
+
+22
+00:00:15,000 --> 00:00:18,000
+[Giám khảo] Rất thích giọng hát của hai em!
+
+23
+00:00:15,000 --> 00:00:18,000
+[Đối thủ] Thực lực đúng là mạnh hơn mình thật
+
+24
+00:00:15,000 --> 00:00:18,000
+[Bạn thân]
+
+25
+00:00:15,000 --> 00:00:18,000
+[Bạn]
+
+26
+00:00:18,000 --> 00:00:21,000
+[Giám khảo] Hí xoang kết hợp nhạc trẻ quá hoàn hảo
+
+27
+00:00:18,000 --> 00:00:21,000
+[Đối thủ] Xem ra mình vẫn phải luyện thêm…
+
+28
+00:00:18,000 --> 00:00:21,000
+[Bạn thân]
+
+29
+00:00:18,000 --> 00:00:21,000
+[Bạn]
+
+30
+00:00:21,000 --> 00:00:24,530
+[Giám khảo] Giải nhất thuộc về hai em ấy rồi!
+
+31
+00:00:21,000 --> 00:00:24,530
+[Đối thủ] Lần sau nhất định mình sẽ thắng lại
+
+32
+00:00:21,000 --> 00:00:24,530
+[Bạn thân]
+
+33
+00:00:21,000 --> 00:00:24,530
+[Bạn]
