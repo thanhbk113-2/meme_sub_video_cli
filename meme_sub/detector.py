@@ -198,8 +198,13 @@ def _extract_boxes(
                     break
             else:
                 merged.append(box)
-        # Apply size limits after joining narrow punctuation to its sentence.
-        out = [b for b in merged if b[2] - b[0] >= min_w and b[3] - b[1] >= min_h]
+# Apply size limits after joining narrow punctuation to its sentence.
+        min_dlg_h = int(22 * s_scale)
+        out = [
+            b for b in merged
+            if b[2] - b[0] >= max(min_w, int(0.8 * (b[3] - b[1]))) and b[3] - b[1] >= min_dlg_h
+        ]
+    return sorted(out, key=lambda b: ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0))
     return sorted(out, key=lambda b: ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0))
 
 
