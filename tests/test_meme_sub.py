@@ -251,6 +251,69 @@ def test_layout_wraps_staggered_dialogs_at_360p():
     verify_layout((20, 10, 450, 30), (14, 4, 456, 36), [(417, 510, 0, built)], 480, 360, 0.5)
 
 
+def test_white_dialog_keeps_leading_glyph_with_compressed_gray_outline():
+    import cv2
+    from meme_sub.detector import _extract_boxes
+
+    frame = np.full((360, 480, 3), 140, dtype=np.uint8)
+    # Compression lifts the leading glyph's black outline above 55.
+    for x0, x1, outline in ((290, 305, 60), (315, 455, 0)):
+        cv2.rectangle(frame, (x0 - 2, 260), (x1 + 2, 281), (outline,) * 3, -1)
+        cv2.rectangle(frame, (x0, 263), (x1, 278), (255,) * 3, -1)
+    boxes = _extract_boxes([frame] * 7, 90, 287, False, 0.5)
+    assert len(boxes) == 1
+    assert boxes[0][0] <= 290 and boxes[0][2] >= 455
+
+
+def test_dialog_survives_two_unreadable_samples():
+    import cv2
+    from meme_sub.detector import _extract_boxes
+
+    blank = np.full((360, 480, 3), 140, dtype=np.uint8)
+    text = blank.copy()
+    cv2.putText(text, "DIALOG", (160, 175), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 4)
+    cv2.putText(text, "DIALOG", (160, 175), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
+    boxes = _extract_boxes([text] * 5 + [blank] * 2, 90, 287, False, 0.5)
+    assert len(boxes) == 1
+
+
+def test_yellow_label_with_compressed_gray_outline():
+    import cv2
+    from meme_sub.detector import _extract_boxes
+
+    frame = np.full((360, 480, 3), 140, dtype=np.uint8)
+    cv2.rectangle(frame, (170, 247), (193, 270), (60,) * 3, -1)
+    cv2.rectangle(frame, (173, 250), (190, 267), (0, 240, 240), -1)
+    assert len(_extract_boxes([frame], 80, 357, True, 0.5)) == 1
+
+
+def test_yellow_label_does_not_absorb_nearby_stage_detail():
+    import cv2
+    from meme_sub.detector import _extract_boxes
+
+    frame = np.full((360, 480, 3), 140, dtype=np.uint8)
+    cv2.rectangle(frame, (168, 246), (194, 270), (60,) * 3, -1)
+    cv2.rectangle(frame, (171, 249), (191, 267), (0, 240, 240), -1)
+    cv2.rectangle(frame, (148, 250), (162, 265), (60,) * 3, -1)
+    cv2.rectangle(frame, (150, 252), (160, 263), (0, 240, 240), -1)
+    boxes = _extract_boxes([frame], 80, 357, True, 0.5)
+    label = next(box for box in boxes if box[2] >= 191)
+    assert label[0] >= 168
+
+
+def test_narrow_punctuation_joins_dialog_before_size_filter():
+    import cv2
+    from meme_sub.detector import _extract_boxes
+
+    frame = np.full((360, 480, 3), 140, dtype=np.uint8)
+    for x0, x1 in ((164, 263), (278, 281)):
+        cv2.rectangle(frame, (x0 - 2, 154), (x1 + 2, 176), (0,) * 3, -1)
+        cv2.rectangle(frame, (x0, 157), (x1, 173), (255,) * 3, -1)
+    boxes = _extract_boxes([frame], 90, 287, False, 0.5)
+    assert len(boxes) == 1
+    assert boxes[0][2] >= 278
+
+
 def test_white_dialog_fragments_join_without_merging_distant_speakers():
     import cv2
     from meme_sub.detector import _extract_boxes

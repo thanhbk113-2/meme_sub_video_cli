@@ -146,7 +146,8 @@ def _extract_boxes(
     for im in imgs:
         sub = im[ymin:ymax, :]
         B, G, R = sub[:, :, 0].astype(int), sub[:, :, 1].astype(int), sub[:, :, 2].astype(int)
-        dark = (B < 55) & (G < 55) & (R < 55)
+        # Compression lifts black outlines into gray on both subtitles and labels.
+        dark = (B < 65) & (G < 65) & (R < 65)
         near_dark = cv2.dilate(dark.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k9, k9))) > 0
         if is_yellow:
             color = (R > 175) & (G > 140) & (B < 95)
@@ -156,8 +157,10 @@ def _extract_boxes(
             color = (R > 220) & (G > 220) & (B > 220)
         fg = color & near_dark
         ms.append(fg)
-    stable = np.mean(ms, axis=0) > 0.75
-    dx = max(12, int(round(22 * s_scale)))
+    # Keep dialogue when animation obscures a minority of the sampled frames.
+    stable = np.mean(ms, axis=0) > (0.75 if is_yellow else 0.6)
+    # Yellow labels need a tighter join so nearby stage highlights stay separate.
+    dx = max(4, int(round(16 * s_scale))) if is_yellow else max(12, int(round(22 * s_scale)))
     dy = max(8, int(round(13 * s_scale)))
     dil = cv2.dilate(stable.astype(np.uint8) * 255, cv2.getStructuringElement(cv2.MORPH_RECT, (dx, dy)))
     num, _, st, _ = cv2.connectedComponentsWithStats(dil)
@@ -173,13 +176,13 @@ def _extract_boxes(
             continue
         tw = max(1, int(xs.max() - xs.min()) + 1)
         th = max(1, int(ys.max() - ys.min()) + 1)
-        if (not allow_red) and (len(ys) / (tw * th)) < (0.14 if is_yellow else 0.11):
+        if (not allow_red) and (len(ys) / (tw * th)) < (0.08 if is_yellow else (0.09 if tw >= 1.5 * th else 0.11)):
             continue
         x0 = max(0, int(x + xs.min()) - pad)
         y0 = max(0, int(y + ys.min()) - pad) + ymin
         x1 = min(W - 1, int(x + xs.max()) + pad)
         y1 = min(imgs[0].shape[0] - 1, int(y + ys.max()) + pad) + ymin
-        if (x1 - x0) < min_w or (y1 - y0) < min_h:
+        if is_yellow and ((x1 - x0) < min_w or (y1 - y0) < min_h):
             continue
         out.append((x0, y0, x1, y1))
     if not is_yellow:
@@ -195,7 +198,8 @@ def _extract_boxes(
                     break
             else:
                 merged.append(box)
-        out = merged
+        # Apply size limits after joining narrow punctuation to its sentence.
+        out = [b for b in merged if b[2] - b[0] >= min_w and b[3] - b[1] >= min_h]
     return sorted(out, key=lambda b: ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0))
 
 
@@ -212,6 +216,14 @@ def detect_title_box(frames_dir: str, H: int, W: int) -> tuple[int, int, int, in
     return (int(50 * W / 960), int(10 * s_scale), int(W - 50 * W / 960), int(66 * s_scale))
 
 
+def _overlap_ratio(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:
+    """Fraction of box `a` covered by box `b` (a label only grazing a bubble must survive)."""
+    w = min(a[2], b[2]) - max(a[0], b[0])
+    h = min(a[3], b[3]) - max(a[1], b[1])
+    area = max(1, (a[2] - a[0]) * (a[3] - a[1]))
+    return (w * h) / area if w > 0 and h > 0 else 0.0
+
+
 def detect_subsegment_boxes(frames_dir: str, s: int, e: int, H: int) -> tuple[list[tuple[int, int, int, int]], list[tuple[int, int, int, int]]]:
     s_scale = H / 720.0
     ids = np.linspace(min(e, s + 2), max(s, e - 2), min(7, e - s + 1)).astype(int)
@@ -219,7 +231,7 @@ def detect_subsegment_boxes(frames_dir: str, s: int, e: int, H: int) -> tuple[li
     dialogs = _extract_boxes(imgs, int(180 * s_scale), int(575 * s_scale), is_yellow=False, s_scale=s_scale)
     labels = [
         lb for lb in _extract_boxes(imgs, int(160 * s_scale), int(715 * s_scale), is_yellow=True, s_scale=s_scale)
-        if not any(lb[0] < wb[2] and lb[2] > wb[0] and lb[1] < wb[3] and lb[3] > wb[1] for wb in dialogs)
+        if not any(_overlap_ratio(lb, wb) > 0.3 for wb in dialogs)
     ]
     return dialogs, labels
 
