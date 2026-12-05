@@ -85,6 +85,10 @@ def compute_bubble_box(
     if by1 > lim_b:
         shift = min(by1 - lim_b, max(0, by1 - (oy1 + req_pad)))
         by0 -= shift; by1 -= shift
+    if kind == "title":
+        # Expand both sides around the frame center without uncovering the original title.
+        bx0 = max(0, min(bx0, (W - 1) - bx1))
+        bx1 = (W - 1) - bx0
     return (max(0, bx0), max(0, by0), min(W - 1, bx1), min(H - 1, by1))
 
 
@@ -167,6 +171,7 @@ def _assert_box_bounds(
     W: int,
     H: int,
     ctx: str,
+    centered: bool = False,
 ) -> None:
     ox0, oy0, ox1, oy1 = orig
     bx0, by0, bx1, by1 = box
@@ -177,6 +182,9 @@ def _assert_box_bounds(
     )
     el, et = min(edge, max(0, ox0 - pl)), min(edge, max(0, oy0 - pt))
     er, eb = max(W - edge, min(W - 1, ox1 + pr)), max(H - edge, min(H - 1, oy1 + pb))
+    if centered:
+        el = min(el, (W - 1) - er)
+        er = (W - 1) - el
     assert bx0 >= el and by0 >= et and bx1 <= er and by1 <= eb, (
         f"{ctx}: box {box} exceeds {edge}px safe frame margin"
     )
@@ -194,7 +202,7 @@ def verify_layout(
     title_edge = max(2, int(round(4 * s_scale)))
     edge = max(4, int(round(8 * s_scale)))
     lyric_floor = int(165 * s_scale)
-    _assert_box_bounds(title_box, title_orig, req_pad, title_edge, W, H, "Title")
+    _assert_box_bounds(title_box, title_orig, req_pad, title_edge, W, H, "Title", centered=True)
 
     for s, e, _, bubbles in seg_layouts:
         boxes = [title_box] + [b[2] for b in bubbles]

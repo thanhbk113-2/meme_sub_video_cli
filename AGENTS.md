@@ -98,6 +98,8 @@ flowchart TD
 
 - `--dry-run`: truyền `diag` vào `match_cues_to_subsegments`, ghi `(start_frame, end_frame, white_boxes, speech_cues, label_cues)`; log `boxes/cues/labels`, `ok` hoặc `LỆCH`, tổng đoạn lệch rồi dừng trước layout/encode. Dò hộp trên `raw_dir`, bỏ qua kiểm tra font và toàn bộ Bước E/C; vẫn tách khung, dò cảnh và tính lịch cắt/lặp theo MP3/lời nhạc/`--sync` để giữ thời gian như render. `ok` không bảo đảm nội dung đúng. CLI từ chối `--dry-run` cùng `--skip-a`; khi đi cùng `--preview-only`, dry-run dừng trước tạo PNG.
 
+- **Căn giữa tiêu đề**: `compute_bubble_box(kind="title")` mở rộng ngang đối xứng quanh tâm khung, không thu hẹp vùng che tiêu đề gốc; giữ nguyên vị trí và kích thước dọc. Chữ tự căn giữa theo bong bóng trong `draw_bubble`. Khi tiêu đề gốc sát mép, cho phép mở rộng đến mép đối diện; `_assert_box_bounds(..., centered=True)` chỉ áp dụng cho tiêu đề, vẫn kiểm tra phủ chữ gốc và biên dọc. Test lệch trái/phải, sát mép ở 360p/720p/1080p.
+
 ### Bước B, B3 & D (`renderer.py` + `audio_mux.py`)
 - **Lịch lặp & MP3 (B3 — tính trước Bước A trong `cli.py`)**: `compute_schedule` cảnh báo nếu `|dur_mp3 - srt_end| > 1.0s`; `extend` lặp `main_n` khung đầu (`(t % main_n) + 1`) rồi gắn CapCut endcard về cuối (khi `extended=True`, `cli.py` cũng nhân bản `subsegments` tương ứng thành `ext_subs` trước khi khớp cue); `build_ffmpeg_cmd` ghép MP3 với `aac 192k`, `apad=pad_dur=0.1`, `afade=t=out:d=0.5`, hoặc `amix` 18% âm gốc (`mix`), hoặc `-stream_loop -1` cho âm gốc khi kéo dài không có MP3, và chèn chuỗi bộ lọc `AUDIO_FILTERS` (`--audio-filter sweet`: highpass 80Hz, warm EQ 220Hz/2.8kHz, treble/lowpass 15kHz, compressor 2.2:1) trước `afade` (tắt kiểm tra MD5 âm gốc khi bật filter).
 - **Đồng bộ `--sync`**: `cli.py` đo `probe_duration(mp3)`; nếu video dài hơn MP3 quá 1 khung thì `trim_sec = dur_video - dur_mp3`, tách khung bằng `extract_frames(..., start_sec=trim_sec)` và truyền `trim_sec` vào `build_ffmpeg_cmd` (`-ss` trước input gốc khi map âm thanh gốc). `shift_cues` / `shift_srt_file` dời cue `dich.srt` và `loinhac.srt` sớm đúng `trim_sec`. Video ngắn hơn MP3 vẫn dùng `extend` như cũ. Khi `trim_sec > 0`, post-check MD5 âm gốc bị bỏ (âm thanh đã bị cắt đầu).
@@ -116,6 +118,7 @@ flowchart TD
 - `build_output_paths` đưa đầu ra mặc định của video trong `.meme_sub_files/downloads/` về workspace; từ chối thư mục xuất có thành phần `.meme_sub_files` để tránh xóa nhầm kết quả.
 
 ### Web UI local (`web.py` + `web_ui/`)
+- Vùng log: `#btn-copy-log` nằm góc phải trong `.log-wrap`, hiện khi hover hoặc focus bàn phím; luôn hiện trên thiết bị không hỗ trợ hover. Bấm để copy toàn bộ `#log-box.textContent` qua Clipboard API, báo thành công/thất bại rồi khôi phục nút sau 1,2 giây; không thay đổi nội dung log. Clipboard phụ thuộc quyền trình duyệt và secure context (localhost được hỗ trợ).
 - `create_server` (`ThreadingHTTPServer`, mặc định `127.0.0.1:8765`, static `Cache-Control: no-store`): chỉ định `--dir`, `--host`, `--port`, `--no-open`.
 - API: `/api/scan` liệt kê `.mp4/.srt/.mp3`; `/api/pick` mở hộp thoại `tkinter.filedialog` trong subprocess riêng để tránh lỗi luồng Tcl; `/api/run` chạy `python -u -m meme_sub.cli` với `PYTHONUTF8=1` (chặn chạy song song 2 job bằng HTTP `409`); `/api/status` & `/api/stop` theo dõi/dừng log realtime; `/api/file` phát `.mp4/.png/.jpg/.srt/.mp3` (`ALLOWED_MEDIA_EXTS`) hỗ trợ `Range 206` qua `path` hoặc `dir`+`video`; `/api/frame` giải mã khung PNG; `/api/open-dir` mở Explorer tại thư mục/file xuất.
 - API mới cho UX MP3/SRT: `GET /api/srt` (đọc SRT, tự dò `utf-8-sig`/`cp1258`/`cp1252`), `POST /api/srt-save` (ghi UTF-8, tự tạo bản sao lưu trong `.meme_sub_files/backups/` cạnh SRT nguồn), `POST /api/notepad` mở `notepad.exe`; `GET /api/mp3-state`, `POST /api/mp3-cut`, `POST /api/mp3-uncut`; `POST /api/download` nhận `kind` (`mp3` → chỉ TikTok, trả `.mp3`; `video` → chỉ Bilibili, trả `.mp4` có tiếng), `GET /api/bili-account` & `POST /api/bili-cookie` (kiểm tra cookie qua `x/web-interface/nav` rồi lưu/xóa `SESSDATA` vào `~/.meme_sub/bili_cookie.txt`, tự ghép thêm buvid khách), `POST /api/sync-preview` (`sync_plan` + `build_sync_preview` dựng MP4 480px trong `<dir>/.meme_sub_preview/sync_preview.mp4`; `max_seconds` mặc định 60, gửi `0` để dựng toàn bộ; `trim` dùng `-ss`, `extend` dùng `-stream_loop -1`, trả `{mode, video_duration, mp3_duration, trim_sec, target_duration, fps, path, preview_seconds, truncated}`), `GET /api/duration` (`probe_duration` chạy được cả MP3 không có video stream).
@@ -136,8 +139,9 @@ flowchart TD
 - Mọi thay đổi ở `cli.py` / `audio_mux.py` / `renderer.py` phải đảm bảo các post-check trong `cli.py`: `out_meta["nb_frames"] == len(schedule)`, sai lệch A/V `<= 0.05s` khi chạy B3 (hoặc `<= 0.25s` khi `-c:a copy`), và MD5 âm thanh gốc khớp 100% khi không ghép MP3 / không kéo dài.
 
 
-### Đồng bộ CodeGraph
+### Cập nhật AGENTS.md & đồng bộ CodeGraph
 
-- Chạy `codegraph sync` sau khi sửa mã, rồi `codegraph status`; trạng thái phải không còn thay đổi chờ lập chỉ mục.
+- Sau mỗi lần thay đổi code, luôn rà soát và cập nhật `AGENTS.md` để phản ánh chức năng, luồng xử lý, ràng buộc và cách kiểm thử bị ảnh hưởng; không ghi thêm nếu nội dung hiện tại vẫn chính xác và đầy đủ.
+- Chạy `codegraph sync` sau khi sửa mã và cập nhật tài liệu, rồi `codegraph status`; trạng thái phải không còn thay đổi chờ lập chỉ mục.
 - `.codegraph/` là chỉ mục local bị Git bỏ qua; không commit cơ sở dữ liệu hoặc ghi dữ liệu quét ổ đĩa cá nhân vào tài liệu dự án.
 - Kiểm thử bổ sung: dung lượng thấp không khởi chạy FFmpeg, dọn rawvideo dở, gom file tải/sao lưu, scan thư mục tải, bảo vệ đầu ra, API dọn yêu cầu xác nhận và chặn khi CLI đang chạy. Chạy thêm `node --check meme_sub/web_ui/app.js` khi sửa UI.

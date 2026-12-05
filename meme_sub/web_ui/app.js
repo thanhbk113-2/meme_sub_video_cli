@@ -524,6 +524,21 @@ $("btn-copy").addEventListener("click", async () => {
   $("btn-copy").textContent = "Đã copy!";
   setTimeout(() => { $("btn-copy").textContent = "Copy lệnh"; }, 1200);
 });
+$("btn-copy-log").addEventListener("click", async () => {
+  const button = $("btn-copy-log");
+  button.disabled = true;
+  try {
+    await navigator.clipboard.writeText($("log-box").textContent);
+    button.textContent = "Đã copy!";
+  } catch (err) {
+    button.textContent = "Copy thất bại";
+  } finally {
+    setTimeout(() => {
+      button.textContent = "Copy";
+      button.disabled = false;
+    }, 1200);
+  }
+});
 $("btn-open-dir").addEventListener("click", async () => {
   if (!lastOutputPath) return;
   await fetch("/api/open-dir", {

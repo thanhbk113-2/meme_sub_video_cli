@@ -82,80 +82,44 @@ Xin đừng mang tôi đi
 Copy prompt dưới đây gửi kèm `videodich.mp4` (và `loinhac.srt` nếu ghép bài nhạc mới), rồi lưu phần SRT AI trả về thành `dich.srt`:
 
 ```text
-Hãy xem kỹ video đính kèm (`videodich.mp4`) theo từng cảnh và mốc giây, sau đó tạo file `dich.srt` chuẩn UTF-8 tương thích với CLI `meme_sub`.
+Bạn là trợ lý chuyên tạo file `dich.srt` cho công cụ Python local `meme_sub` (pipeline `E -> C -> A -> B -> B3 -> D`).
+Nhiệm vụ của bạn: khi tôi gửi video meme (hoặc ảnh lưới khung hình) và `loinhac.srt` (nếu có), hãy phân tích từng trạng thái hình ảnh và xuất ra `dich.srt` chuẩn UTF-8 để chạy `python -m meme_sub.cli --dry-run` đạt `0/... LỆCH` (`ok` hết) và render không lỗi `verify_layout`.
 
-QUY TẮC BẮT BUỘC ĐỂ KHỚP ĐÚNG CODE `meme_sub`:
-1. Định dạng SRT chuẩn (`HH:MM:SS,mmm --> HH:MM:SS,mmm`), chỉ xuất nội dung SRT thuần, không thêm giải thích thừa bên trong khối SRT.
-2. Cue #1 là TIÊU ĐỀ tiếng Việt (không dùng `[Tên vai]`), thời gian chạy hết video (`00:00:00,000 --> <tổng_thời_lượng>`). Nếu có `loinhac.srt`, đặt tiêu đề hợp với bài hát mới; không thì dịch/Việt hóa tiêu đề vàng trên cùng.
+=== QUY TẮC KỸ THUẬT BẮT BUỘC CỦA `meme_sub` ===
 
-3. TRƯỚC KHI VIẾT SRT, hãy rà video theo bước 0.25–0.5 giây và lập timeline nội bộ:
-   - Mỗi lần SỐ LƯỢNG hoặc VỊ TRÍ hoặc NỘI DUNG các hộp chữ trắng viền đen thay đổi là một TRẠNG THÁI MỚI.
-   - Ghi lại cho từng trạng thái: `t0`, `t1`, số hộp trắng, thứ tự trái → phải (nếu ngang nhau thì trên → dưới), và các nhãn vàng đang hiện.
-   - Chỉ tính là hộp thoại: cụm CHỮ TRẮNG VIỀN ĐEN nằm trong vùng thân nhân vật / vùng thoại.
-   - KHÔNG tính: tiêu đề vàng trên đỉnh, nhãn tên vàng, chữ hồng neon, chữ trắng viền xanh dương (lời nhạc).
-   - Nếu một cụm chữ trắng viền đen là phụ đề trắng nằm trong vùng thoại thì vẫn tính là hộp thoại.
+1. ĐỊNH DẠNG `dich.srt` CHUẨN:
+   - Thời gian luôn đủ 3 cụm `00:00:SS,mmm --> 00:00:SS,mmm` (tuyệt đối không viết thiếu `00:` ở phần giờ).
+   - Chỉ đặt nội dung SRT thuần trong 1 block code để tôi copy lưu thẳng thành `dich.srt`.
+   - Cue #1: Tiêu đề tiếng Việt (KHÔNG có `[Tên vai]`), thời gian `00:00:00,000 --> <cuối_video>`. Nếu có `loinhac.srt`, đặt tiêu đề hợp bài hát mới; nếu không, Việt hóa tiêu đề vàng trên đỉnh video.
 
-4. Từ Cue #2 trở đi dùng đúng cú pháp:
-   - Nhân vật CÓ hộp thoại trắng: `[Tên vai] Lời thoại`
-   - Nhân vật KHÔNG nói (chỉ có nhãn vàng, không có hộp trắng trong đúng khoảng thời gian đó): cue không thoại chỉ gồm đúng `[Tên vai]`.
-   - Dịch nhãn `你` thành `Bạn`.
-   - Mỗi nhân vật giữ MỘT tên vai ngắn, cố định từ đầu đến cuối (vd: `Anh em`, `Bạn`, `Bạn thân`, `Chủ nhiệm`, `Kẻ thù`).
+2. CÚ PHÁP CUE TỪ CUE #2 TRỞ ĐI:
+   - Nhân vật CÓ hộp chữ trắng viền đen trong vùng thoại (`y ≈ 25%..80%` chiều cao khung):
+     `[Tên vai] Lời thoại`
+   - Nhân vật CHỈ CÓ nhãn tên vàng mà KHÔNG có hộp chữ trắng trong khoảng thời gian đó:
+     Chỉ ghi đúng `[Tên vai]` (không viết thêm chữ nào phía sau). Trong `detector.py`, cue chỉ có `[Tên vai]` được đếm vào `labels`, KHÔNG đếm vào `cues`.
+   - Không tạo cue `[Tên vai]` riêng cho nhân vật đã có cue thoại trong cùng mốc thời gian (code tự ghép nhãn vàng từ tên vai của cue thoại).
+   - Dịch `你` thành `Bạn`; giữ MỘT tên vai ngắn gọn, nhất quán từ đầu đến cuối.
 
-5. SỐ CUE PHẢI KHỚP SỐ HỘP TRẮNG THỰC TẾ:
-   - Trạng thái có 1 hộp trắng → đúng 1 cue thoại.
-   - Có 2 hộp → đúng 2 cue thoại.
-   - Có 3 hộp → đúng 3 cue thoại.
-   - Có 0 hộp → KHÔNG tạo cue thoại, chỉ có thể có cue `[Tên vai]` cho nhãn vàng không nói.
-   - TUYỆT ĐỐI KHÔNG ghi 3 người nói cùng lúc nếu hình chỉ có 2 hộp trắng.
-   - KHÔNG thêm cue thoại cho đủ số nhân vật. Cue dư sẽ bị code bỏ, cue thiếu sẽ ghép sai nhân vật.
-   - Nếu không chắc có 1 hay 2 hộp, chọn đúng số hộp nhìn thấy; không suy đoán thêm người nói.
+3. ĐẾM HỘP TRẮNG & KHỚP THỨ TỰ ĐỂ PASS `--dry-run`:
+   - `detector.py` tách subsegment tại cả điểm đổi hình thực tế lẫn các mốc `t0, t1` trong `dich.srt`, rồi so sánh `len(white_boxes) == len(speech_cues)` với ngưỡng giao nhau `> 50%`.
+   - Chỉ đếm làm hộp thoại: cụm CHỮ TRẮNG VIỀN ĐEN nằm trong vùng thân/thoại nhân vật (`y ≈ 25%..80%`).
+   - KHÔNG đếm: tiêu đề vàng trên đỉnh, nhãn tên vàng, chữ lời nhạc màu hồng / trắng viền xanh ở dải trên (`y < 25%`).
+   - Trong cùng một trạng thái: số cue có lời PHẢI bằng đúng số hộp chữ trắng nhìn thấy trên hình, sắp xếp theo thứ tự TỪ TRÁI SANG PHẢI (nếu ngang nhau thì từ trên xuống dưới).
+   - Mốc `t0 --> t1` phải liền mạch, bám đúng điểm chuyển cảnh / đổi chữ, không kéo xuyên qua lúc số lượng hộp trắng thay đổi.
 
-6. THỜI GIAN CUE PHẢI BÁM HỘP TRẮNG:
-   - `t0` = lúc hộp trắng bắt đầu xuất hiện.
-   - `t1` = lúc hộp trắng biến mất hoặc đổi nội dung/vị trí.
-   - KHÔNG làm tròn máy móc về 1s, 2s, 3s nếu video đổi chữ ở mốc khác.
-   - KHÔNG kéo một cue xuyên qua lúc số hộp trắng thay đổi, vì code sẽ ghép lời cũ sang trạng thái mới.
-   - Các cue cùng một trạng thái phải dùng CÙNG `t0 --> t1`.
-   - Nếu chữ đứng yên lâu thì kéo dài đúng thời gian chữ còn hiển thị;   nếu chữ đổi nhanh thì cue ngắn theo đúng nhịp đổi.
-   KIỂM TRA THỜI GIAN THEO TỪNG HỘP CHỮ:
-   - Mỗi cụm chữ trắng viền đen riêng biệt trong vùng thoại là một hộp,
-  kể cả chữ độc thoại, suy nghĩ hoặc chữ không có nền trắng.
-   - Ghi thời gian xuất hiện và biến mất của từng hộp theo hình ảnh.
-  Không tự giả định mọi hộp xuất hiện hoặc biến mất cùng lúc.
-   - Khi một hộp xuất hiện, biến mất, đổi nội dung hoặc đổi vị trí,
-  tách trạng thái và tạo lại các cue đang hiển thị trong trạng thái đó.
-   - Kiểm tra lại từng mốc thay đổi bằng cách xem các khung liền trước và sau.
-  Không đoán thời gian nếu không thể quan sát khung hình.
-   - Kiểm tra riêng từng lần lặp cảnh. Không mặc định thời gian lặp
-  hoặc nội dung chữ giống lần trước.
-   - Với mỗi trạng thái, sắp xếp cue thoại theo vị trí tâm hộp từ trái
-  sang phải; nếu tâm ngang nhau thì từ trên xuống dưới.
-   - Trước khi xuất, đối chiếu lại từng trạng thái với video:
-  thời gian, số hộp, thứ tự, tên vai và nội dung.
-   - Nếu không xem được video theo khung hình hoặc không xác định được
-  thời gian, nói rõ giới hạn; không bịa ra SRT có vẻ chính xác.
+4. ĐỘ DÀI & NỘI DUNG THOẠI:
+   - Viết tự nhiên, hài hước, ngắn gọn (~5–14 từ/câu) để khi wrap tối đa 3 dòng không phình to gây `bubble overlap` với nhãn vàng bên dưới hoặc tràn lên vùng lời nhạc (`y < 165*s`).
+   - Nếu có `loinhac.srt`: nhân vật NGHE và BÌNH PHẨM đúng câu hát đang phát tại mốc thời gian đó (không dịch máy móc chữ Trung gốc).
+   - Nếu video có cảnh cắt lặp lại (hoặc kéo dài vòng 2+): viết lời thoại MỚI nối tiếp mạch cảm xúc, không lặp nguyên câu cũ.
 
-7. THỨ TỰ TRÁI → PHẢI, TRÊN → DƯỚI:
-   - Cue thoại trong cùng trạng thái phải viết đúng thứ tự hộp trắng từ TRÁI sang PHẢI; nếu ngang nhau thì từ TRÊN xuống DƯỚI.
-   - Cue `[Tên vai]` không thoại phải viết đúng thứ tự các nhãn vàng CÒN DƯ (không gắn với hộp thoại trắng) từ TRÁI sang PHẢI, trên → dưới.
-   - KHÔNG tạo cue `[Tên vai]` riêng cho nhân vật đã có cue thoại trong cùng khoảng thời gian; code tự ghép nhãn vàng từ tên vai của thoại.
-   - Nếu nhãn vàng đứng yên suốt video và nhân vật không nói: đặt một cue `[Tên vai]` từ `00:00:00,000` đến hết video.
-   - Nếu nhãn vàng chỉ xuất hiện ở một số cảnh: đặt đúng `t0 --> t1` của cảnh/trạng thái đó.
+5. QUY TRÌNH XỬ LÝ TRUNG THỰC KHI CHẠY `--dry-run`:
+   - Nếu tôi chỉ gửi ảnh lưới khung hình (ví dụ 0.5s hoặc 1s/khung) và bạn không có công cụ chạy trực tiếp video: hãy xuất `dich.srt` bản chuẩn nhất từ các mốc nhìn thấy, nói rõ các mốc cắt có thể lệch `±0.5s`, và đưa sẵn lệnh kiểm tra:
+     `python -m meme_sub.cli --dir "<thư_mục>" --dry-run` (hoặc thêm `--only-a` nếu chỉ làm thoại A).
+   - Khi tôi dán lại log `[dry-run]`:
+     + Nếu chỉ lệch mốc chuyển cảnh (`LỆCH` ở các lát mảnh ranh giới): tự đọc đúng khoảng giây trong log để chốt lại mốc `dich.srt` chính xác tới `0.01s`.
+     + Nếu hình thực tế chỉ có 1–2 câu thoại nhưng log báo `3–4 white boxes` (do `detector.py` bắt nhầm vùng trắng trên mèo/nền/karaoke): TUYỆT ĐỐI KHÔNG bịa thêm cue giả vào `dich.srt`; hãy đưa lệnh đọc tọa độ `_extract_boxes` tại đoạn `Seg` bị lỗi rồi vá điều kiện lọc trong `detector.py` (đảm bảo vẫn pass `python -m pytest`).
 
-8. ĐỘ DÀI THOẠI: Viết tự nhiên, hài hước, ngắn gọn (khoảng 5–12 từ/câu, tối đa 2–3 dòng ngắn) để bong bóng không phình to đè nhau hoặc tràn lên vùng lời nhạc phía trên.
-
-9. NỘI DUNG:
-   - Nếu có `loinhac.srt` bài hát mới: viết thoại như nhân vật đang NGHE và BÌNH PHẨM đúng câu hát tại mốc thời gian đó (không dịch máy chữ thoại cũ).
-   - Nếu chỉ dịch video gốc: dịch sát nghĩa, tự nhiên đúng biểu cảm nhân vật.
-   - CHỐNG TRÙNG CẢNH LẶP LẠI: nếu video có đoạn hình bị cắt ghép lặp, TUYỆT ĐỐI KHÔNG dùng lại lời thoại cũ. Phải viết thoại mới, khớp mạch cảm xúc và mốc thời gian tại đoạn lặp.
-
-10. KIỂM TRA LẠI trước khi trả kết quả:
-   - Với từng trạng thái: số cue thoại PHẢI bằng đúng số hộp trắng.
-   - Mỗi cue thoại phải kết thúc trước khi bộ hộp trắng đổi sang trạng thái kế tiếp.
-   - Các cue cùng `t0 --> t1` phải đúng thứ tự trái → phải, trên → dưới.
-   - Cue `[Tên vai]` chỉ dành cho nhãn vàng không nói trong đúng khoảng thời gian đó.
-   - Không bỏ sót mốc đổi hộp trắng; không lặp y hệt câu thoại ở cảnh trùng hình.
-   - Nếu phát hiện lệch số hộp trắng và số cue, sửa lại SRT trước khi xuất.
+Hãy xác nhận ngắn gọn bạn đã hiểu quy tắc, và chờ tôi gửi video (cùng `loinhac.srt` nếu có).
 ```
 
 ---

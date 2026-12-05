@@ -67,6 +67,19 @@ def test_layout_containment_and_no_overlap():
     verify_layout(title_orig, title_box, [(1, 60, 0, built)], W, H, s)
 
 
+@pytest.mark.parametrize("s", [0.5, 1.0, 1.5])
+@pytest.mark.parametrize("left,right", [(0, 700), (30, 700), (260, 930), (260, 959), (52, 912)])
+def test_title_bubble_centers_off_axis_source(s, left, right):
+    W, H = int(960 * s), int(720 * s)
+    draw = ImageDraw.Draw(Image.new("RGBA", (W, H)))
+    orig = tuple(int(v * s) for v in (left, 11, right, 66))
+    font = ImageFont.truetype(FONT_UI_BOLD, int(25 * s))
+    box = compute_bubble_box(draw, "title", orig, "Tiêu đề ở giữa", font, W, H, s)
+    assert abs((box[0] + box[2]) / 2 - W / 2) <= 1
+    assert 0 <= box[0] < box[2] <= W - 1
+    verify_layout(orig, box, [], W, H, s)
+
+
 def test_step_c_erases_pink_lyrics_to_zero():
     clean = np.full((720, 960, 3), 180, dtype=np.uint8)
     dirty = clean.copy()

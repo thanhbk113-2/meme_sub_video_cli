@@ -90,6 +90,14 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .log-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .log-head h2 { margin: 0; }
+.log-wrap { position: relative; }
+#btn-copy-log {
+  position: absolute; top: 8px; right: 20px; opacity: 0; pointer-events: none;
+}
+.log-wrap:hover #btn-copy-log, .log-wrap:focus-within #btn-copy-log { opacity: 1; pointer-events: auto; }
+@media (hover: none) {
+  #btn-copy-log { opacity: 1; pointer-events: auto; }
+}
 .log-box {
   margin: 0; background: #0b1220; border: 1px solid var(--border); border-radius: 8px;
   padding: 10px 12px; height: 220px; overflow-y: auto; font-size: 0.82rem; white-space: pre-wrap; word-break: break-word;

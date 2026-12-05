@@ -1,71 +1,47 @@
 1
-00:00:00,700 --> 00:00:03,500
-Người thật lòng thương em không trân trọng
+00:00:00,150 --> 00:00:02,650
+Chắc còn nhớ những ký ức phai nhòa
 
 2
-00:00:03,600 --> 00:00:06,800
-Người thật lòng thương em không trân trọng
+00:00:02,750 --> 00:00:05,750
+Chắc người vẫn ngồi đó với khóe mắt đắn đo
 
 3
-00:00:06,900 --> 00:00:09,800
-Người làm em khóc sao cứ hi vọng
+00:00:05,850 --> 00:00:08,850
+Nỗi buồn vẫn còn đấy khi ta viết tâm tình
 
 4
-00:00:09,900 --> 00:00:12,600
-Để rồi đắng cay hôm nay
+00:00:08,950 --> 00:00:11,950
+Pha mực loan tô lên bức tranh thêu mình
 
 5
-00:00:12,700 --> 00:00:16,100
-Nhìn em lòng anh xót xa
+00:00:12,050 --> 00:00:15,150
+Ta nghe tim mình đớn đau, người bước mau
 
 6
-00:00:16,400 --> 00:00:19,800
-Người mà mình thương nay không thương mình
+00:00:15,250 --> 00:00:18,250
+Này người thương của tôi ơi, tôi thương nàng đã lâu
 
 7
-00:00:19,900 --> 00:00:23,500
-Đành lòng quay bước phía sau mối tình
+00:00:18,350 --> 00:00:21,450
+Bao nhiêu câu thề trước kia, về lúc khuya
 
 8
-00:00:23,700 --> 00:00:27,500
-Cầu mong bình yên đến với em
+00:00:21,550 --> 00:00:24,550
+Ân tình chân thành phai phôi trôi qua thăng trầm sẻ chia
 
 9
-00:00:27,600 --> 00:00:30,200
-Anh rời xa
+00:00:24,650 --> 00:00:27,650
+Bao nhiêu yêu thương bay theo gió cuốn mây trôi về đâu
 
 10
-00:00:30,700 --> 00:00:32,200
-Rời xa anh là
+00:00:27,750 --> 00:00:30,750
+Đêm thâu len vào bóng tối đưa ta chìm sâu chẳng tìm thấy nhau
 
 11
-00:00:32,300 --> 00:00:34,900
-Rời xa anh là cách em chọn
+00:00:30,850 --> 00:00:33,850
+Lê đôi chân vội vàng, kêu tên tôi muộn màng
 
 12
-00:00:35,000 --> 00:00:38,400
-Cùng tình yêu mới qua những lối mòn
-
-13
-00:00:38,600 --> 00:00:42,100
-Đứng quay lưng lại bước đi xa dần
-
-14
-00:00:42,200 --> 00:00:44,800
-Chẳng chút phân vân
-
-15
-00:00:45,000 --> 00:00:48,100
-Đời nào ai muốn yêu mãi một người
-
-16
-00:00:48,200 --> 00:00:51,600
-Phải dần thay đổi mới có nụ cười
-
-17
-00:00:51,800 --> 00:00:53,700
-Người đầu tiên
-
-18
-00:00:53,800 --> 00:00:57,800
-Chưa chắc sẽ là người sau cuối
+00:00:33,950 --> 00:00:35,000
+Ai vội mang theo...
