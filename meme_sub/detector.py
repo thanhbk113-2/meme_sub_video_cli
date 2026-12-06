@@ -222,6 +222,16 @@ def shift_srt_file(src: str, dst: str, offset: float) -> int:
             f.write("\n".join(lines) + "\n\n")
     return len(kept)
 
+def _ends_with_low_punct(stable: np.ndarray, box: tuple[int, int, int, int], ymin: int, s_scale: float) -> bool:
+    x0, y0, x1, y1 = box
+    ys, xs = np.where(stable[max(0, y0 - ymin):max(1, y1 - ymin + 1), x0:x1 + 1])
+    if not len(ys):
+        return False
+    th = max(1, int(ys.max() - ys.min()) + 1)
+    cut_x = max(0, int(xs.max()) - max(2, int(round(8 * s_scale))))
+    tail = ys[xs >= cut_x]
+    return bool(len(tail)) and int(tail.min()) >= int(ys.min()) + int(round(0.42 * th))
+
 
 def _extract_boxes(
     imgs: list[np.ndarray],
@@ -230,6 +240,7 @@ def _extract_boxes(
     is_yellow: bool,
     s_scale: float,
     allow_red: bool = False,
+    min_yellow_aspect: float = 0.8,
 ) -> list[tuple[int, int, int, int]]:
     W = imgs[0].shape[1]
     ms = []
@@ -275,7 +286,7 @@ def _extract_boxes(
         x1 = min(W - 1, int(x + xs.max()) + pad)
         y1 = min(imgs[0].shape[0] - 1, int(y + ys.max()) + pad) + ymin
         if is_yellow and (
-            (x1 - x0) < (min_w if allow_red else max(min_w, int(0.8 * (y1 - y0))))
+            (x1 - x0) < (min_w if allow_red else max(min_w, int(min_yellow_aspect * (y1 - y0))))
             or (y1 - y0) < min_h
         ):
             continue
@@ -291,7 +302,10 @@ def _extract_boxes(
                 overlap_y = min(y1, b1) - max(y0, b0)
                 min_bh = min(y1 - y0, b1 - b0)
                 dx = x0 - a1
-                if (dx <= gap and overlap_y >= 0.5 * min_bh) or (dx <= comma_gap and overlap_y >= 0.75 * min_bh):
+                if (dx <= gap and overlap_y >= 0.5 * min_bh) or (
+                    dx <= comma_gap and overlap_y >= 0.75 * min_bh
+                    and ((x1 - x0) <= int(18 * s_scale) or _ends_with_low_punct(stable, merged[i], ymin, s_scale))
+                ):
                     merged[i] = (min(x0, a0), min(y0, b0), max(x1, a1), max(y1, b1))
                     break
             else:
@@ -303,33 +317,52 @@ def _extract_boxes(
             b for b in merged
             if b[2] - b[0] >= max(min_dlg_w, int(0.8 * (b[3] - b[1]))) and b[3] - b[1] >= min_dlg_h
         ]
-        if len(imgs) >= 3:
-            # Recover sliding dialogue boxes present in >60% of sampled frames.
-            tracks: list[list[tuple[int, int, int, int]]] = []
-            max_shift = max(24, int(round(80 * s_scale)))
-            for im in imgs:
-                used = set()
-                for fb in _extract_boxes([im], ymin, ymax, False, s_scale):
-                    if any(_overlap_ratio(fb, ob) > 0.3 or _overlap_ratio(ob, fb) > 0.3 for ob in out):
+    if len(imgs) >= 3:
+        # Recover sliding or shaking boxes present in >60% of sampled frames.
+        tracks: list[list[tuple[int, int, int, int]]] = []
+        max_shift = max(24, int(round(80 * s_scale)))
+        for im in imgs:
+            used = set()
+            fb_list = _extract_boxes(
+                [im], ymin, ymax, is_yellow, s_scale,
+                allow_red=allow_red, min_yellow_aspect=min_yellow_aspect,
+            )
+            if is_yellow:
+                fb_list = _merge_yellow_fragments(fb_list, s_scale)
+            for fb in fb_list:
+                fcx, fh = (fb[0] + fb[2]) / 2.0, fb[3] - fb[1]
+                best_ti, best_d = None, 1e18
+                for ti, tr in enumerate(tracks):
+                    if ti in used:
                         continue
-                    fcx, fh = (fb[0] + fb[2]) / 2.0, fb[3] - fb[1]
-                    for ti, tr in enumerate(tracks):
-                        if ti in used:
-                            continue
-                        rx0, ry0, rx1, ry1 = tr[-1]
-                        rcx, rh = (rx0 + rx1) / 2.0, ry1 - ry0
-                        if abs(fcx - rcx) <= max_shift and min(fb[3], ry1) - max(fb[1], ry0) >= 0.5 * min(fh, rh):
-                            tr.append(fb)
-                            used.add(ti)
-                            break
-                    else:
-                        tracks.append([fb])
-                        used.add(len(tracks) - 1)
-            for tr in tracks:
-                if len(tr) > 0.6 * len(imgs):
-                    med = tuple(int(round(np.median([b[i] for b in tr]))) for i in range(4))
-                    if not any(_overlap_ratio(med, ob) > 0.3 or _overlap_ratio(ob, med) > 0.3 for ob in out):
-                        out.append(med)
+                    rx0, ry0, rx1, ry1 = tr[-1]
+                    rcx, rh = (rx0 + rx1) / 2.0, ry1 - ry0
+                    d = abs(fcx - rcx)
+                    if d <= max_shift and min(fb[3], ry1) - max(fb[1], ry0) >= 0.5 * min(fh, rh) and d < best_d:
+                        best_d, best_ti = d, ti
+                if best_ti is not None:
+                    tracks[best_ti].append(fb)
+                    used.add(best_ti)
+                else:
+                    tracks.append([fb])
+                    used.add(len(tracks) - 1)
+        expand_thr = max(2, int(round(4 * s_scale)))
+        for tr in tracks:
+            if len(tr) > 0.6 * len(imgs):
+                med = tuple(int(round(np.median([b[i] for b in tr]))) for i in range(4))
+                hits = [oi for oi, ob in enumerate(out) if _overlap_ratio(med, ob) > 0.3 or _overlap_ratio(ob, med) > 0.3]
+                if not hits:
+                    out.append(med)
+                elif any(
+                    _overlap_ratio(out[oi], med) > 0.5 and (med[2] - med[0]) > (out[oi][2] - out[oi][0]) + expand_thr
+                    for oi in hits
+                ):
+                    ux0 = min([med[0], *(out[oi][0] for oi in hits)])
+                    uy0 = min([med[1], *(out[oi][1] for oi in hits)])
+                    ux1 = max([med[2], *(out[oi][2] for oi in hits)])
+                    uy1 = max([med[3], *(out[oi][3] for oi in hits)])
+                    out = [b for oi, b in enumerate(out) if oi not in hits]
+                    out.append((ux0, uy0, ux1, uy1))
     return sorted(out, key=lambda b: ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0))
 
 
@@ -356,12 +389,20 @@ def _overlap_ratio(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -
 
 def detect_subsegment_boxes(frames_dir: str, s: int, e: int, H: int) -> tuple[list[tuple[int, int, int, int]], list[tuple[int, int, int, int]]]:
     s_scale = H / 720.0
-    ids = np.linspace(min(e, s + 2), max(s, e - 2), min(7, e - s + 1)).astype(int)
+    pad_f = 0 if (e - s) < 4 else (1 if (e - s + 1) <= 10 else 2)
+    lo, hi = s + pad_f, e - pad_f
+    ids = np.linspace(lo, hi, min(7, hi - lo + 1)).astype(int)
     imgs = [read_frame(frames_dir, int(i)) for i in ids]
     dialogs = _extract_boxes(imgs, int(180 * s_scale), int(575 * s_scale), is_yellow=False, s_scale=s_scale)
+    min_w = int(20 * s_scale)
+    raw_labels = _merge_yellow_fragments(
+        _extract_boxes(imgs, int(160 * s_scale), int(715 * s_scale), is_yellow=True, s_scale=s_scale, min_yellow_aspect=0.5),
+        s_scale,
+    )
     labels = [
-        lb for lb in _extract_boxes(imgs, int(160 * s_scale), int(715 * s_scale), is_yellow=True, s_scale=s_scale)
-        if not any(_overlap_ratio(lb, wb) > 0.3 for wb in dialogs)
+        lb for lb in raw_labels
+        if (lb[2] - lb[0]) >= max(min_w, int(0.8 * (lb[3] - lb[1])))
+        and not any(_overlap_ratio(lb, wb) > 0.3 for wb in dialogs)
     ]
     if not labels:
         max_lbl_h = int(90 * s_scale)
@@ -407,12 +448,11 @@ def match_cues_to_subsegments(
         for a, b in zip(cuts, cuts[1:]):
             refined.append((a, b - 1, orig_s + a - s, orig_s + b - s - 1, si))
     work_subs = refined
+    s_scale = H / 720.0
     warned_loop_wrap = False
-    role_by_pos: list[tuple[float, float, str]] = []
-    matched_segs = []
-    active_roles_per_seg: list[list[str]] = []
-    wboxes_per_seg: list[list[tuple[int, int, int, int]]] = []
-    for s, e, orig_s, orig_e, si in work_subs:
+    role_records: list[tuple[int, int, float, float, str]] = []
+    seg_states = []
+    for seg_i, (s, e, orig_s, orig_e, si) in enumerate(work_subs):
         t0, t1 = (s - 1) / fps, e / fps
         dur = max(0.05, t1 - t0)
         cues_here = [
@@ -434,7 +474,7 @@ def match_cues_to_subsegments(
             pair = detect_subsegment_boxes(frames_dir, orig_s, orig_e, H)
             base_cache[(orig_s, orig_e)] = pair
         w_boxes, y_boxes = pair
-        y_boxes = _merge_yellow_fragments(y_boxes, H / 720.0)
+        y_boxes = _merge_yellow_fragments(y_boxes, s_scale)
         speech_cues = [c for c in cues_here if c[3]]
         label_cues = [c for c in cues_here if not c[3] and c[2]]
         if diag is not None:
@@ -454,7 +494,7 @@ def match_cues_to_subsegments(
                     if li in used_labels:
                         continue
                     lx, ly = (lb[0] + lb[2]) / 2.0, (lb[1] + lb[3]) / 2.0
-                    if abs(lx - dx) > 280 * (H / 720.0):
+                    if abs(lx - dx) > 280 * s_scale:
                         continue
                     dist = abs(lx - dx) + (0 if ly > dy else 500) + abs(ly - dy) * 0.25
                     if dist < best_d:
@@ -463,15 +503,67 @@ def match_cues_to_subsegments(
                     used_labels.add(best_i)
                     lb = y_boxes[best_i]
                     items.append(("label", lb, role, None))
-                    role_by_pos.append(((lb[0] + lb[2]) / 2.0, (lb[1] + lb[3]) / 2.0, role))
+                    role_records.append((seg_i, si, (lb[0] + lb[2]) / 2.0, (lb[1] + lb[3]) / 2.0, role))
+        seg_states.append((s, e, si, w_boxes, y_boxes, speech_cues, label_cues, items, used_labels))
 
-        unused = [(li, y_boxes[li]) for li in range(len(y_boxes)) if li not in used_labels]
-        for (li, lb), (_, _, role, _) in zip(unused, label_cues):
-            used_labels.add(li)
-            items.append(("label", lb, role, None))
-            role_by_pos.append(((lb[0] + lb[2]) / 2.0, (lb[1] + lb[3]) / 2.0, role))
+    # Match label-only cues using known scene positions first; defer ambiguous counts until 1-to-1 segments seed roles.
+    pos_thr = 180 * s_scale
+    done_1b: set[int] = set()
+    for tier in (0, 1, 2):
+        for seg_i, (s, e, si, w_boxes, y_boxes, speech_cues, label_cues, items, used_labels) in enumerate(seg_states):
+            if seg_i in done_1b:
+                continue
+            unused = [(li, y_boxes[li]) for li in range(len(y_boxes)) if li not in used_labels]
+            if not unused or not label_cues:
+                done_1b.add(seg_i)
+                continue
+            known_by_role: dict[str, tuple[float, float]] = {}
+            for _, _, role, _ in label_cues:
+                if role in known_by_role:
+                    continue
+                cands = [r for r in role_records if r[1] == si and r[4] == role]
+                if cands:
+                    best_r = min(cands, key=lambda r: abs(r[0] - seg_i))
+                    known_by_role[role] = (best_r[2], best_r[3])
+            if tier == 0 and not ((len(unused) == 1 and len(label_cues) == 1) or all(c[2] in known_by_role for c in label_cues)):
+                continue
+            if tier == 1 and len(unused) != len(label_cues):
+                continue
+            done_1b.add(seg_i)
+            matched_u, matched_c = set(), set()
+            pairs = []
+            for ui, (li, lb) in enumerate(unused):
+                lx, ly = (lb[0] + lb[2]) / 2.0, (lb[1] + lb[3]) / 2.0
+                for ci, (_, _, role, _) in enumerate(label_cues):
+                    pos = known_by_role.get(role)
+                    if pos is None:
+                        continue
+                    d = abs(pos[0] - lx) + abs(pos[1] - ly)
+                    if d <= pos_thr:
+                        pairs.append((d, ui, ci))
+            for _, ui, ci in sorted(pairs):
+                if ui in matched_u or ci in matched_c:
+                    continue
+                matched_u.add(ui)
+                matched_c.add(ci)
+                li, lb = unused[ui]
+                role = label_cues[ci][2]
+                used_labels.add(li)
+                items.append(("label", lb, role, None))
+                role_records.append((seg_i, si, (lb[0] + lb[2]) / 2.0, (lb[1] + lb[3]) / 2.0, role))
+            rem_unused = [unused[ui] for ui in range(len(unused)) if ui not in matched_u]
+            rem_cues = [label_cues[ci] for ci in range(len(label_cues)) if ci not in matched_c]
+            for (li, lb), (_, _, role, _) in zip(rem_unused, rem_cues):
+                used_labels.add(li)
+                items.append(("label", lb, role, None))
+                role_records.append((seg_i, si, (lb[0] + lb[2]) / 2.0, (lb[1] + lb[3]) / 2.0, role))
 
-        y_adj_gap = max(10, int(round(22 * (H / 720.0))))
+    # Second pass resolves leftover tags (including characters entering before their first spoken cue).
+    y_adj_gap = max(10, int(round(22 * s_scale)))
+    matched_segs = []
+    active_roles_per_seg: list[list[str]] = []
+    wboxes_per_seg: list[list[tuple[int, int, int, int]]] = []
+    for seg_i, (s, e, si, w_boxes, y_boxes, speech_cues, label_cues, items, used_labels) in enumerate(seg_states):
         def _adj_to_used(lb: tuple[int, int, int, int]) -> bool:
             for ui in used_labels:
                 ub = y_boxes[ui]
@@ -483,12 +575,13 @@ def match_cues_to_subsegments(
             return False
         still_unused = [(li, y_boxes[li]) for li in range(len(y_boxes)) if li not in used_labels and not _adj_to_used(y_boxes[li])]
         extra_idx = 0
+        scene_recs = [r for r in role_records if r[1] == si] or role_records
         for li, lb in still_unused:
             lx, ly = (lb[0] + lb[2]) / 2.0, (lb[1] + lb[3]) / 2.0
             matched_prev = None
-            if role_by_pos:
-                cx, cy, r_name = min(role_by_pos, key=lambda p: abs(p[0] - lx) + abs(p[1] - ly))
-                if abs(cx - lx) + abs(cy - ly) <= 120 * (H / 720.0):
+            if scene_recs:
+                _, _, cx, cy, r_name = min(scene_recs, key=lambda p: (abs(p[2] - lx) + abs(p[3] - ly), abs(p[0] - seg_i)))
+                if abs(cx - lx) + abs(cy - ly) <= 120 * s_scale or (abs(cy - ly) <= 30 * s_scale and abs(cx - lx) <= 160 * s_scale):
                     cur_roles = [c[2] for c in (*speech_cues, *label_cues) if c[2]]
                     placed_cnt = sum(1 for it in items if it[0] == "label" and it[2] == r_name)
                     if placed_cnt < max(1, cur_roles.count(r_name)):
@@ -499,13 +592,12 @@ def match_cues_to_subsegments(
                 r_name = extra_labels[extra_idx]
                 extra_idx += 1
                 items.append(("label", lb, r_name, None))
-                role_by_pos.append((lx, ly, r_name))
+                role_records.append((seg_i, si, lx, ly, r_name))
         active_roles_per_seg.append([c[2] for c in (*speech_cues, *label_cues) if c[2]])
         wboxes_per_seg.append(w_boxes)
         matched_segs.append((s, e, si, items))
 
     # Backfill labels briefly occluded (e.g. rain/paw) using nearest match in the same scene.
-    s_scale = H / 720.0
     px, py = int(32 * s_scale), int(12 * s_scale)
     seen_by_scene: dict[tuple[int, str], list[tuple[int, list[tuple[int, int, int, int]]]]] = {}
     for seg_i, (_, _, si, items) in enumerate(matched_segs):
@@ -584,7 +676,10 @@ def _detect_roi_boxes(
     cy1 = min(ymax_band, center_box[3] + pad_y)
     if cx1 - cx0 < 10 or cy1 - cy0 < 10:
         return []
-    cands = _extract_boxes([im[cy0:cy1, cx0:cx1]], 0, cy1 - cy0, is_yellow=is_yellow, s_scale=s_scale)
+    cands = _extract_boxes(
+        [im[cy0:cy1, cx0:cx1]], 0, cy1 - cy0, is_yellow=is_yellow, s_scale=s_scale,
+        min_yellow_aspect=0.5 if is_yellow else 0.8,
+    )
     shifted = [(b[0] + cx0, b[1] + cy0, b[2] + cx0, b[3] + cy0) for b in cands]
     return _merge_yellow_fragments(shifted, s_scale, gap_px=max(18, int(round(38 * s_scale)))) if is_yellow else shifted
 

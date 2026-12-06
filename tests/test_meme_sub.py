@@ -715,3 +715,63 @@ def test_step_d_1x1_tall_yellow_title_clean_top_band():
     out = apply_1x1_canvas(fg, clean, "blur_clean", "medium", 480, 0.5)
     top_band = out[0:55, :, :]
     assert abs(int(top_band[:, :, 2].mean()) - int(top_band[:, :, 0].mean())) < 5
+
+
+def test_shaking_yellow_label_recovers_full_width_without_track_jump(tmp_path):
+    import cv2
+    from meme_sub.detector import detect_subsegment_boxes, track_moving_bubbles
+
+    fdir = tmp_path / "shake_lbl"
+    fdir.mkdir()
+    H, W = 360, 480
+    # Two-glyph yellow label (wide left + narrow right) shaking +/-2px so pixel mean < 0.75 drops right glyph
+    shifts = [0, 2, -2, 2, 0, -2, 2, -2, 0]
+    for idx, dx in enumerate(shifts, 1):
+        im = np.full((H, W, 3), 90, dtype=np.uint8)
+        lx0, rx0 = 70 + dx, 94 + dx
+        cv2.rectangle(im, (lx0 - 1, 336), (lx0 + 18, 353), (10, 10, 10), -1)
+        cv2.rectangle(im, (lx0 + 1, 338), (lx0 + 16, 351), (15, 220, 250), -1)
+        cv2.rectangle(im, (rx0 - 1, 336), (rx0 + 9, 353), (10, 10, 10), -1)
+        cv2.rectangle(im, (rx0 + 1, 338), (rx0 + 7, 351), (15, 220, 250), -1)
+        cv2.imwrite(str(fdir / f"{idx:06d}.png"), im)
+
+    _, y_boxes = detect_subsegment_boxes(str(fdir), 1, len(shifts), H)
+    assert len(y_boxes) == 1
+    orig = y_boxes[0]
+    assert orig[0] <= 73 and orig[2] >= 101
+
+    draw = ImageDraw.Draw(Image.new("RGBA", (W, H)))
+    font = ImageFont.truetype(FONT_UI_BOLD, 12)
+    b_box = compute_bubble_box(draw, "label", orig, "Cương thi", font, W, H, 0.5)
+    assert track_moving_bubbles(str(fdir), list(range(1, len(shifts) + 1)), [("label", orig, b_box, "Cương thi", font, None)], H, W) == {}
+
+
+def test_match_cues_silent_entry_and_no_role_swap(monkeypatch):
+    import meme_sub.detector as detector
+
+    left_box = (60, 335, 105, 355)
+    right_box = (245, 280, 285, 300)
+    dlg_box = (20, 175, 165, 212)
+
+    def fake_boxes(directory, start, end, height):
+        if end <= 30:
+            return [], [left_box, right_box]
+        if end <= 60:
+            return [], [right_box]  # left label temporarily occluded/sliding
+        return [dlg_box], [left_box, right_box]
+
+    monkeypatch.setattr(detector, "detect_subsegment_boxes", fake_boxes)
+    cues = [
+        (0.0, 2.0, "Right", ""),
+        (2.0, 4.0, "Left", ""),
+        (2.0, 4.0, "Right", ""),
+        (4.0, 6.0, "Left", "Xin chào"),
+        (4.0, 6.0, "Right", ""),
+    ]
+    subs = [(1, 30, 0), (31, 60, 0), (61, 90, 0)]
+    matched = detector.match_cues_to_subsegments(subs, "unused", 360, 15.0, cues, 6.0)
+
+    seg0_lbls = {it[2]: it[1] for it in matched[0][3] if it[0] == "label"}
+    assert seg0_lbls == {"Left": left_box, "Right": right_box}
+    seg1_lbls = {it[2]: it[1] for it in matched[1][3] if it[0] == "label"}
+    assert seg1_lbls == {"Right": right_box, "Left": left_box}

@@ -1,67 +1,99 @@
 1
-00:00:00,000 --> 00:00:26,900
-Khi bạn xuyên không tới tu tiên giới và hát bài "Niên Luân"
+00:00:00,000 --> 00:00:36,133
+Khi oan gia hát nhạc cổ trang, bạn bật nhạc suy
 
 2
-00:00:00,000 --> 00:00:01,670
-[Bản địa (Trúc Cơ Đỉnh)] Tiếng hát từ đâu vọng tới vậy?
+00:00:00,000 --> 00:00:01,233
+[Oan gia] Rốt cuộc đây là bài gì thế
 
 3
-00:00:00,000 --> 00:00:01,670
-[Xuyên không (Trúc Cơ Sơ)] Câu "mối hận độc ác" này quen quá, nhạc quê tôi!
+00:00:00,000 --> 00:00:01,233
+[Mọt truyện] Dù sao tôi vẫn vote một phiếu cho bài này
 
 4
-00:00:01,670 --> 00:00:02,500
-[Bạn (Luyện Khí 1)] Đây là xuyên không sao, mở màn đã hát sầu thế?
+00:00:01,233 --> 00:00:04,233
+[Chủ nhiệm] Lại còn bật bài "xin mưa ngừng rơi" nữa chứ
 
 5
-00:00:02,500 --> 00:00:05,070
-[Bạn (Luyện Khí 1)] Sao mình xuyên qua lại vô duyên với bàn tay vàng thế?
+00:00:01,233 --> 00:00:04,233
+[Hiệu trưởng] Học sinh trường mình đúng là ngọa hổ tàng long
 
 6
-00:00:05,070 --> 00:00:08,670
-[Bản địa (Trúc Cơ Đỉnh)] Khoan đã, sao nghe nhạc mà khí tức hắn mạnh lên?
+00:00:04,233 --> 00:00:07,233
+[Chủ nhiệm] Sao lại hát "lệ cứ tuôn" sầu thế này?
 
 7
-00:00:05,070 --> 00:00:08,670
-[Xuyên không (Trúc Cơ Sơ)] Ta chưa gục được đâu, còn phải quay về nhà!
+00:00:04,233 --> 00:00:07,233
+[Hiệu trưởng] Lời bài hát này hình như hơi suy quá rồi thì phải?
 
 8
-00:00:08,670 --> 00:00:09,500
-[Xuyên không (Nguyên Anh Tàn)] Chà, đúng là khúc nhạc sầu ở cố hương rồi!
+00:00:07,233 --> 00:00:10,233
+[Bạn]
 
 9
-00:00:09,500 --> 00:00:12,070
-[Xuyên không (Nguyên Anh Tàn)] Hát nghe buồn quá, chẳng biết ta còn kịp quay về không.
+00:00:07,233 --> 00:00:10,233
+[GV âm nhạc] Mấy đứa mau học theo tiểu Me đi kìa
 
 10
-00:00:12,070 --> 00:00:13,930
-[Bản địa (Trúc Cơ Đỉnh)] Gì thế này, nghe mỗi câu hát mà sắp đột phá?
+00:00:10,233 --> 00:00:13,233
+[Bạn]
 
 11
-00:00:12,070 --> 00:00:13,930
-[Xuyên không (Trúc Cơ Sơ)] Ngốc cái đầu ngươi, đột phá cảnh giới cho ta!
+00:00:10,233 --> 00:00:13,233
+[GV âm nhạc] Khoan, câu "chẳng nắm được tay anh" phát lên được hả?
 
 12
-00:00:13,930 --> 00:00:15,700
-[Bản địa (Trúc Cơ Đỉnh)] Đùa à, nghe đoạn điệp khúc đã lên Kim Đan?
+00:00:13,233 --> 00:00:16,233
+[Fan đẩy thuyền] Chị em chơi bài "giấc mơ khép lại" gan to thật đấy
 
 13
-00:00:13,930 --> 00:00:15,700
-[Xuyên không (Kim Đan Sơ)] Lũ sâu bọ như ngươi đúng là cỏ dại, phải dọn sạch!
+00:00:16,233 --> 00:00:19,233
+[Fan đẩy thuyền] Khúc "không chung lối về" nghe xót không chịu nổi!
 
 14
-00:00:15,700 --> 00:00:18,930
-[Bạn (Luyện Khí 1)] Giữa chốn cỏ dại này, liệu có đồng hương nào không nhỉ?
+00:00:19,233 --> 00:00:22,233
+[Oan gia] Hát bài "hai người dưng" thế này liều quá rồi
 
 15
-00:00:18,930 --> 00:00:22,670
-[Xuyên không (Nguyên Anh Tàn)] Phải tìm ngay đạo hữu hát bài này, biết đâu có cơ duyên!
+00:00:19,233 --> 00:00:22,233
+[Mọt truyện] Không ngờ giữa lớp lại được nghe nhạc suy thế này
 
 16
-00:00:22,670 --> 00:00:26,900
-[Bản địa (Trúc Cơ Đỉnh)] Biết hắn nghe nhạc là mạnh lên thì ta chọc làm gì!
+00:00:22,233 --> 00:00:25,233
+[Oan gia] Tôi xin cam bái hạ phong rồi đấy
 
 17
-00:00:22,670 --> 00:00:26,900
-[Xuyên không (Kim Đan Sơ)] Nhạc hết vòng năm tháng rồi, ngươi tới số rồi!
+00:00:22,233 --> 00:00:25,233
+[Mọt truyện] Nghe tới câu "chỉ mình em đau" mà nghẹn lời luôn
+
+18
+00:00:25,233 --> 00:00:28,233
+[Chủ nhiệm] Vẫn còn hát tiếp câu "chỉ mình em đau" cơ à
+
+19
+00:00:25,233 --> 00:00:28,233
+[Hiệu trưởng] Lời bài hát này nghe có đứng đắn không đấy?
+
+20
+00:00:28,233 --> 00:00:31,233
+[Chủ nhiệm] Hiệu trưởng nghe em giải thích đã
+
+21
+00:00:28,233 --> 00:00:31,233
+[Hiệu trưởng] Bảo em ấy hết tiết lên phòng hiệu trưởng gặp tôi
+
+22
+00:00:31,233 --> 00:00:33,033
+[Bạn]
+
+23
+00:00:31,233 --> 00:00:33,033
+[GV âm nhạc] Đừng hát nữa mà em ơi!
+
+24
+00:00:33,033 --> 00:00:36,133
+[Bạn]
+
+25
+00:00:33,033 --> 00:00:36,133
+[GV âm nhạc] Chứng chỉ sư phạm của tôi bay màu mất thôi!
