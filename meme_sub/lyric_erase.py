@@ -76,25 +76,77 @@ def count_lyric_pixels(
     return int(mask.sum())
 
 
-def _col_inpaint_roi(
-    roi: np.ndarray,
-    mask_bool: np.ndarray,
-    x0: int,
-    x1: int,
+def _yellow_banner_masks(ctx: np.ndarray, s_scale: float) -> tuple[np.ndarray, np.ndarray]:
+    """Detect top yellow title banner and a padded mask covering its dark/AA border."""
+    h, w = ctx.shape[:2]
+    B, G, R = ctx[:, :, 0].astype(int), ctx[:, :, 1].astype(int), ctx[:, :, 2].astype(int)
+    yel = (R > 155) & (G > 120) & (B < 115) & (R - B > 45)
+    yel[min(h, int(130 * s_scale)):, :] = False
+    yel_rows = yel.sum(axis=1) >= max(20, int(w * 0.12))
+    yel[~yel_rows, :] = False
+    if not yel.any():
+        empty = np.zeros((h, w), dtype=bool)
+        return empty, empty
+    # Fill dark text holes inside the yellow banner so text strokes cannot bleed during inpaint.
+    yel_solid = cv2.morphologyEx(
+        yel.astype(np.uint8) * 255,
+        cv2.MORPH_CLOSE,
+        cv2.getStructuringElement(cv2.MORPH_RECT, (_odd(40 * s_scale), _odd(25 * s_scale))),
+    ) > 0
+    yel_pad = cv2.dilate(
+        yel_solid.astype(np.uint8) * 255,
+        cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (_odd(7 * s_scale), _odd(7 * s_scale))),
+    ) > 0
+    return yel_solid, yel_pad
+
+
+def _inpaint_lyrics_ctx(
+    frame: np.ndarray,
+    mask_roi: np.ndarray,
+    y0: int,
+    y1: int,
     s_scale: float,
     seed: int = 1,
-    protect_top: int = 0,
+    protect_yellow: bool = True,
 ) -> np.ndarray:
-    m = np.zeros(roi.shape[:2], dtype=np.uint8)
-    m[:, x0:x1] = mask_bool[:, x0:x1].astype(np.uint8) * 255
-    if protect_top > 0:
-        m[:protect_top, :] = 0
-    if not m.any():
-        return roi.copy()
-    inp = cv2.inpaint(roi, m, max(5, int(round(7 * s_scale))), cv2.INPAINT_TELEA).astype(np.float32)
+    """Inpaint lyrics using expanded top/bottom scenery context while isolating any yellow banner."""
+    H, W = frame.shape[:2]
+    y_ctx1 = min(H, y1 + int(round(44 * s_scale)))
+    ctx = frame[0:y_ctx1, :]
+    m_base = np.zeros((y_ctx1, W), dtype=np.uint8)
+    m_base[y0:y1, :] = mask_roi.astype(np.uint8) * 255
+    k_dil = _odd(27 * s_scale)
+    m_dil = cv2.dilate(m_base, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k_dil, k_dil))) > 0
+
+    if protect_yellow:
+        yel_solid, yel_pad = _yellow_banner_masks(ctx, s_scale)
+        m_tgt = m_dil & (~yel_solid)
+        m_inp = (m_tgt | yel_pad).astype(np.uint8) * 255
+    else:
+        yel_solid = None
+        m_tgt = m_dil
+        m_inp = m_tgt.astype(np.uint8) * 255
+
+    if not m_tgt.any():
+        return frame.copy()
+
+    inp = cv2.inpaint(ctx, m_inp, max(7, int(round(12 * s_scale))), cv2.INPAINT_TELEA).astype(np.float32)
     inp += np.random.default_rng(seed).normal(0, 1.0, inp.shape).astype(np.float32)
-    soft = cv2.GaussianBlur((m > 0).astype(np.float32), (0, 0), 3.0 * s_scale)[..., None]
-    return np.clip(roi.astype(np.float32) * (1.0 - soft) + inp * soft, 0, 255).astype(np.uint8)
+    soft = cv2.GaussianBlur(m_tgt.astype(np.float32), (0, 0), 2.5 * s_scale)[..., None]
+    if yel_solid is not None:
+        soft[yel_solid] = 0.0
+    res = frame.copy()
+    res[0:y_ctx1, :] = np.clip(ctx.astype(np.float32) * (1.0 - soft) + inp * soft, 0, 255).astype(np.uint8)
+    return res
+
+
+def _lyric_core_mask(roi: np.ndarray, mask: np.ndarray, s_scale: float) -> np.ndarray:
+    k19 = _odd(19 * s_scale)
+    dil_w = cv2.dilate(mask.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k19, k19))) > 0
+    B, G, R = roi[:, :, 0].astype(int), roi[:, :, 1].astype(int), roi[:, :, 2].astype(int)
+    white = (np.minimum(np.minimum(B, G), R) > 215) & dil_w
+    pink_soft = (R - G > 14) & (R > 95) & (B - G > 2) & dil_w
+    return mask | white | pink_soft
 
 
 def col_inpaint_box(img: np.ndarray, x0: int, y0: int, x1: int, y1: int) -> np.ndarray:
@@ -125,7 +177,8 @@ def find_clean_refs(
     refs = {}
     for si, (s, e) in enumerate(scenes):
         best_score, best_im = 1e18, None
-        for i in range(s, e + 1):
+        scan = range(s + 2, e - 1) if (e - s >= 10) else range(s, e + 1)
+        for i in scan:
             im = read_frame(frames_dir, i)
             H, W = im.shape[:2]
             rx0, ry0, rx1, ry1 = _resolve_roi(W, H, s_scale, lyric_box)
@@ -141,18 +194,22 @@ def find_clean_refs(
                 best_score, best_im = score, im
 
         mask, x0, y0, x1, y1 = lyric_mask(best_im, s_scale, lyric_box)
-        protect = max(0, int(98 * s_scale) - y0) if lyric_box is None else 0
         if mask.sum() > 20:
-            k33 = _odd(33 * s_scale)
-            cm = cv2.dilate(mask.astype(np.uint8) * 255, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k33, k33))) > 0
-            best_im = best_im.copy()
-            best_im[y0:y1, :] = _col_inpaint_roi(best_im[y0:y1, :], cm, x0, x1, s_scale, seed=s, protect_top=protect)
+            core = _lyric_core_mask(best_im[y0:y1, :], mask, s_scale)
+            best_im = _inpaint_lyrics_ctx(
+                best_im, core, y0, y1, s_scale, seed=s, protect_yellow=(lyric_box is None),
+            )
         elif best_score > 4.0:
             H, W = best_im.shape[:2]
             if lyric_box is not None:
                 best_im = col_inpaint_box(best_im, x0, y0, x1, y1)
             else:
-                best_im = col_inpaint_box(best_im, int(W * 0.36), int(84 * s_scale), int(W * 0.64), min(H, int(155 * s_scale)))
+                yel_solid, _ = _yellow_banner_masks(best_im[:min(H, int(140 * s_scale))], s_scale)
+                yel_bot = int(np.where(yel_solid)[0].max()) + 10 if yel_solid.any() else 0
+                by0 = max(int(84 * s_scale), yel_bot)
+                by1 = min(H, int(155 * s_scale))
+                if by1 > by0 + 4:
+                    best_im = col_inpaint_box(best_im, int(W * 0.36), by0, int(W * 0.64), by1)
         refs[si] = best_im
     return refs
 
@@ -177,17 +234,14 @@ def erase_frame_lyrics(
     if mask.sum() <= 20 and diff_ref.sum() <= 20:
         return frame, False
 
-    k19 = _odd(19 * s_scale)
-    dil_w = cv2.dilate(mask.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k19, k19))) > 0
-    B, G, R = roi[:, :, 0].astype(int), roi[:, :, 1].astype(int), roi[:, :, 2].astype(int)
-    white = (np.minimum(np.minimum(B, G), R) > 215) & dil_w
-    m = (mask | white).astype(np.uint8) * 255
+    m = _lyric_core_mask(roi, mask, s_scale).astype(np.uint8) * 255
     num, lbl, st, _ = cv2.connectedComponentsWithStats(m)
     cm = np.zeros_like(m)
     for k in range(1, num):
         if st[k, cv2.CC_STAT_AREA] >= int(20 * s_scale):
             cm[lbl == k] = 255
     k15 = _odd(15 * s_scale)
+    k19 = _odd(19 * s_scale)
     k33 = _odd(33 * s_scale)
     cm = cv2.morphologyEx(cm, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k15, k15)))
     cm_dil = cv2.dilate(cm, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k33, k33))) > 0
@@ -200,14 +254,11 @@ def erase_frame_lyrics(
         out_roi = roi.astype(np.float32)
         soft = cv2.GaussianBlur(cm_c1.astype(np.float32), (0, 0), 3.0 * s_scale)[..., None]
         out_roi = np.clip(out_roi * (1.0 - soft) + ref.astype(np.float32) * soft, 0, 255).astype(np.uint8)
-        used_c2 = False
-    else:
-        k41 = _odd(41 * s_scale)
-        cm_c2 = cv2.dilate(cm, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k41, k41))) > 0
-        protect = max(0, int(98 * s_scale) - y0) if lyric_box is None else 0
-        out_roi = _col_inpaint_roi(roi, cm_c2, x0, x1, s_scale, seed=frame_idx, protect_top=protect)
-        used_c2 = True
+        res = frame.copy()
+        res[y0:y1, :] = out_roi
+        return res, False
 
-    res = frame.copy()
-    res[y0:y1, :] = out_roi
-    return res, used_c2
+    res = _inpaint_lyrics_ctx(
+        frame, cm > 0, y0, y1, s_scale, seed=frame_idx, protect_yellow=(lyric_box is None),
+    )
+    return res, True

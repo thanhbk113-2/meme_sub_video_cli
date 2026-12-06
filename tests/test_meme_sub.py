@@ -532,6 +532,85 @@ def test_blend_layer_bbox_and_wipe():
     assert a.shape == (2, 2)
     assert a.min() >= 0.0 and a.max() <= 1.0
 
+    # Horizontal + vertical offset blending with edge clipping
+    frame_dx = np.zeros((10, 10, 3), dtype=np.uint8)
+    blend_layer(frame_dx, layer, dy=2, dx=-5)
+    assert frame_dx[6, 0].tolist() == [0, 0, 255]
+    assert frame_dx[6, 1].tolist() == [0, 0, 0]
+    blend_layer(frame_dx, layer, dy=0, dx=5)
+    assert frame_dx[4, 9].tolist() == [0, 0, 255]
+
+
+def test_track_moving_bubbles_follows_sliding_yellow_label(tmp_path):
+    import cv2
+    from meme_sub.detector import detect_subsegment_boxes, track_moving_bubbles
+    from meme_sub.renderer import blend_layer, render_bubble_overlay, rgba_to_layer
+
+    fdir = tmp_path / "mv"
+    fdir.mkdir()
+    H, W = 720, 960
+    # Yellow label slides from x=600 on frame 1 -> settles at x=500 on frames 4..12; frame 2 blurred out
+    xs = [600, None, 550, *([500] * 9)]
+    for idx, x in enumerate(xs, 1):
+        im = np.full((H, W, 3), 120, dtype=np.uint8)
+        if x is not None:
+            cv2.putText(im, "ROLE", (x + 2, 622), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 0), 7)
+            cv2.putText(im, "ROLE", (x, 620), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (15, 220, 250), 3)
+        cv2.imwrite(str(fdir / f"{idx:06d}.png"), im)
+
+    _, y_boxes = detect_subsegment_boxes(str(fdir), 1, len(xs), H)
+    assert len(y_boxes) == 1
+    orig = y_boxes[0]
+    draw = ImageDraw.Draw(Image.new("RGBA", (W, H)))
+    font = ImageFont.truetype(FONT_UI_BOLD, 22)
+    b_box = compute_bubble_box(draw, "label", orig, "Nhân vật", font, W, H, 1.0)
+    bubbles = [("label", orig, b_box, "Nhân vật", font, None)]
+
+    tracks = track_moving_bubbles(str(fdir), list(range(1, len(xs) + 1)), bubbles, H, W, title_box=(50, 10, 910, 66))
+    assert 0 in tracks
+    assert tracks[0][1][0] > tracks[0][3][0] > tracks[0][len(xs)][0] == 0
+    assert tracks[0][2][0] > tracks[0][3][0]  # missing frame 2 interpolated between frame 1 and frame 3
+
+    layer = rgba_to_layer(render_bubble_overlay(W, H, bubbles[0], 1.0))
+    for fi, x0_exp, x1_exp in ((1, 599, 676), (3, 549, 626), (len(xs), 499, 576)):
+        dx, dy = tracks[0][fi]
+        assert b_box[0] + dx <= x0_exp and b_box[2] + dx >= x1_exp
+        fr = cv2.imread(str(fdir / f"{fi:06d}.png"))
+        blend_layer(fr, layer, dx=dx, dy=dy)
+        # No original yellow/outline pixels remain uncovered around the bubble
+        outside_l = fr[595:625, x0_exp - 20:b_box[0] + dx - 4]
+        outside_r = fr[595:625, b_box[2] + dx + 4:x1_exp + 20]
+        assert (outside_l.size == 0 or np.all(outside_l[:, :, 2] < 160))
+        assert (outside_r.size == 0 or np.all(outside_r[:, :, 2] < 160))
+
+
+def test_track_moving_bubbles_skips_static(tmp_path):
+    import cv2
+    from meme_sub.detector import detect_subsegment_boxes, track_moving_bubbles
+
+    fdir = tmp_path / "st"
+    fdir.mkdir()
+    H, W = 720, 960
+    im = np.full((H, W, 3), 120, dtype=np.uint8)
+    cv2.putText(im, "ROLE", (402, 622), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 0), 7)
+    cv2.putText(im, "ROLE", (400, 620), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (15, 220, 250), 3)
+    for idx in range(1, 11):
+        cv2.imwrite(str(fdir / f"{idx:06d}.png"), im)
+
+    _, y_boxes = detect_subsegment_boxes(str(fdir), 1, 10, H)
+    draw = ImageDraw.Draw(Image.new("RGBA", (W, H)))
+    font = ImageFont.truetype(FONT_UI_BOLD, 22)
+    b_box = compute_bubble_box(draw, "label", y_boxes[0], "Nhân vật", font, W, H, 1.0)
+    bubbles = [("label", y_boxes[0], b_box, "Nhân vật", font, None)]
+    assert track_moving_bubbles(str(fdir), list(range(1, 11)), bubbles, H, W) == {}
+
+    # One-sided yellow background bleed touching left edge must NOT trigger jitter
+    for idx in (4, 5):
+        bleed = im.copy()
+        cv2.rectangle(bleed, (365, 598), (402, 622), (15, 220, 250), -1)
+        cv2.imwrite(str(fdir / f"{idx:06d}.png"), bleed)
+    assert track_moving_bubbles(str(fdir), list(range(1, 11)), bubbles, H, W) == {}
+
 
 def test_extract_frames_checks_free_space(tmp_path, monkeypatch):
     import meme_sub.probe as probe
@@ -607,3 +686,32 @@ def test_matching_splits_extended_tail_at_output_cue_boundaries(monkeypatch):
         total_subsegments=[(1, 40, 1, 40, 0), (41, 50, 1, 10, 0)])
     assert [(s, e) for s, e, _, _ in result] == [(1, 20), (21, 40), (41, 50)]
     assert result[-1][3][0][2] == "third"
+
+
+def test_step_c_inpaint_does_not_bleed_tall_yellow_title():
+    import cv2
+
+    # 360p frame with tall yellow banner (y=6..54) containing dark text, pink lyrics right below (y=56..82)
+    dirty = np.full((360, 480, 3), (220, 180, 120), dtype=np.uint8)
+    cv2.rectangle(dirty, (60, 6), (420, 54), (10, 220, 250), -1)
+    cv2.putText(dirty, "TITLE", (150, 40), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (15, 15, 15), 3)
+    cv2.putText(dirty, "LYRIC", (180, 76), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (180, 80, 245), 4)
+    cv2.putText(dirty, "LYRIC", (180, 76), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 1)
+    # Different clean_ref so erase_frame_lyrics triggers fallback inpainting
+    mismatched_ref = np.full((360, 480, 3), (120, 140, 100), dtype=np.uint8)
+
+    erased, used_c2 = erase_frame_lyrics(dirty, mismatched_ref, 0.5, frame_idx=1)
+    assert used_c2 is True
+    assert count_pink_pixels(erased, 0.5) == 0
+    patch = erased[56:86, 150:330].astype(int)
+    assert (patch[:, :, 2] - patch[:, :, 0]).max() < 25
+
+
+def test_step_d_1x1_tall_yellow_title_clean_top_band():
+    fg = np.full((360, 480, 3), 120, dtype=np.uint8)
+    clean = np.full((360, 480, 3), 120, dtype=np.uint8)
+    # Tall yellow banner reaches y=54 (> 74 * 0.5 = 37)
+    clean[6:54, 60:420] = (10, 220, 250)
+    out = apply_1x1_canvas(fg, clean, "blur_clean", "medium", 480, 0.5)
+    top_band = out[0:55, :, :]
+    assert abs(int(top_band[:, :, 2].mean()) - int(top_band[:, :, 0].mean())) < 5

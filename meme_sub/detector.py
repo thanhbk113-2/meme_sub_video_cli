@@ -434,19 +434,7 @@ def match_cues_to_subsegments(
             pair = detect_subsegment_boxes(frames_dir, orig_s, orig_e, H)
             base_cache[(orig_s, orig_e)] = pair
         w_boxes, y_boxes = pair
-        if len(y_boxes) > 1:
-            y_join_gap = max(10, int(round(22 * (H / 720.0))))
-            merged_y: list[tuple[int, int, int, int]] = []
-            for lb in sorted(y_boxes):
-                for mi, mb in enumerate(merged_y):
-                    ov_y = min(lb[3], mb[3]) - max(lb[1], mb[1])
-                    min_bh = min(lb[3] - lb[1], mb[3] - mb[1])
-                    if lb[0] - mb[2] <= y_join_gap and ov_y >= 0.7 * min_bh:
-                        merged_y[mi] = (min(lb[0], mb[0]), min(lb[1], mb[1]), max(lb[2], mb[2]), max(lb[3], mb[3]))
-                        break
-                else:
-                    merged_y.append(lb)
-            y_boxes = sorted(merged_y, key=lambda b: ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0))
+        y_boxes = _merge_yellow_fragments(y_boxes, H / 720.0)
         speech_cues = [c for c in cues_here if c[3]]
         label_cues = [c for c in cues_here if not c[3] and c[2]]
         if diag is not None:
@@ -556,3 +544,229 @@ def match_cues_to_subsegments(
                     occupied.append(cand)
                     cur_n += 1
     return matched_segs
+
+
+def _merge_yellow_fragments(
+    boxes: list[tuple[int, int, int, int]],
+    s_scale: float,
+    gap_px: int | None = None,
+) -> list[tuple[int, int, int, int]]:
+    if len(boxes) <= 1:
+        return boxes
+    y_join_gap = gap_px if gap_px is not None else max(10, int(round(22 * s_scale)))
+    merged: list[tuple[int, int, int, int]] = []
+    for lb in sorted(boxes):
+        for mi, mb in enumerate(merged):
+            ov_y = min(lb[3], mb[3]) - max(lb[1], mb[1])
+            min_bh = min(lb[3] - lb[1], mb[3] - mb[1])
+            if lb[0] - mb[2] <= y_join_gap and ov_y >= 0.7 * min_bh:
+                merged[mi] = (min(lb[0], mb[0]), min(lb[1], mb[1]), max(lb[2], mb[2]), max(lb[3], mb[3]))
+                break
+        else:
+            merged.append(lb)
+    return sorted(merged, key=lambda b: ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0))
+
+
+def _detect_roi_boxes(
+    im: np.ndarray,
+    center_box: tuple[int, int, int, int],
+    is_yellow: bool,
+    W: int,
+    s_scale: float,
+    ymin_band: int,
+    ymax_band: int,
+) -> list[tuple[int, int, int, int]]:
+    pad_x = max(48, int(round(160 * s_scale)))
+    pad_y = max(24, int(round(60 * s_scale)))
+    cx0 = max(0, center_box[0] - pad_x)
+    cx1 = min(W, center_box[2] + pad_x)
+    cy0 = max(ymin_band, center_box[1] - pad_y)
+    cy1 = min(ymax_band, center_box[3] + pad_y)
+    if cx1 - cx0 < 10 or cy1 - cy0 < 10:
+        return []
+    cands = _extract_boxes([im[cy0:cy1, cx0:cx1]], 0, cy1 - cy0, is_yellow=is_yellow, s_scale=s_scale)
+    shifted = [(b[0] + cx0, b[1] + cy0, b[2] + cx0, b[3] + cy0) for b in cands]
+    return _merge_yellow_fragments(shifted, s_scale, gap_px=max(18, int(round(38 * s_scale)))) if is_yellow else shifted
+
+
+def _match_tracked_box(
+    cands: list[tuple[int, int, int, int]],
+    prev_box: tuple[int, int, int, int],
+    orig_box: tuple[int, int, int, int],
+    W: int,
+    s_scale: float,
+) -> tuple[int, int, int, int] | None:
+    ow, oh = max(1, orig_box[2] - orig_box[0]), max(1, orig_box[3] - orig_box[1])
+    pcx, pcy = (prev_box[0] + prev_box[2]) / 2.0, (prev_box[1] + prev_box[3]) / 2.0
+    max_sx, max_sy = max(48.0, 150.0 * s_scale), max(24.0, 60.0 * s_scale)
+    best, best_score = None, 1e18
+    max_w = max(2.5 * ow, ow + 160.0 * s_scale)
+    for x0, y0, x1, y1 in cands:
+        cw, ch = x1 - x0, y1 - y0
+        at_edge = x0 <= 3 or x1 >= W - 4
+        if not ((0.65 * ow <= cw <= max_w or (at_edge and cw >= 0.25 * ow)) and 0.5 * oh <= ch <= 2.0 * oh):
+            continue
+        cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+        if abs(cx - pcx) > max_sx or abs(cy - pcy) > max_sy:
+            continue
+        score = abs(cx - pcx) + 1.5 * abs(cy - pcy) + 0.25 * abs(cw - ow)
+        if score < best_score:
+            best_score, best = score, (x0, y0, x1, y1)
+    return best
+
+
+def _rigid_shift(d0: int, d1: int) -> int:
+    """Return translation shared by both opposite edges; ignore one-sided background bleed."""
+    if d0 > 0 and d1 > 0:
+        return min(d0, d1)
+    if d0 < 0 and d1 < 0:
+        return max(d0, d1)
+    return 0
+
+
+def _fill_track_gaps(seq: list[tuple[int, int, int, int] | None], fallback: tuple[int, int, int, int], max_gap: int = 4) -> list[tuple[int, int, int, int]]:
+    n = len(seq)
+    out = list(seq)
+    i = 0
+    while i < n:
+        if out[i] is not None:
+            i += 1
+            continue
+        j = i
+        while j < n and out[j] is None:
+            j += 1
+        gap_len = j - i
+        left = out[i - 1] if i > 0 else None
+        right = out[j] if j < n else None
+        if gap_len <= max_gap and left is not None and right is not None:
+            for k in range(i, j):
+                t = (k - i + 1) / (gap_len + 1)
+                out[k] = tuple(int(round(left[c] * (1.0 - t) + right[c] * t)) for c in range(4))
+        elif gap_len <= max_gap and (left is not None or right is not None):
+            fill = left if left is not None else right
+            for k in range(i, j):
+                out[k] = fill
+        else:
+            for k in range(i, j):
+                out[k] = fallback
+        i = j
+    return out  # type: ignore[return-value]
+
+
+def track_moving_bubbles(
+    frames_dir: str,
+    orig_frames: list[int],
+    bubbles: list[tuple],
+    H: int,
+    W: int,
+    title_box: tuple[int, int, int, int] | None = None,
+    lyric_floor: int = 0,
+) -> dict[int, dict[int, tuple[int, int]]]:
+    """
+    Track bubbles whose original text moves across frames in a segment.
+    Returns `{bubble_idx: {orig_frame_idx: (dx, dy)}}` for moving bubbles only.
+    """
+    n = len(orig_frames)
+    if n < 2 or not bubbles:
+        return {}
+    s_scale = H / 720.0
+    move_thr = max(5, int(round(8 * s_scale)))
+    req_pad = max(3, int(round(6 * s_scale)))
+    fcache: dict[int, np.ndarray] = {}
+
+    def _get(fi: int) -> np.ndarray:
+        im = fcache.get(fi)
+        if im is None:
+            im = read_frame(frames_dir, fi)
+            fcache[fi] = im
+        return im
+
+    probe_idx = sorted(
+        set(range(min(n, 6)))
+        | set(range(max(0, n - 6), n))
+        | set(range(0, n, max(1, min(5, n // 8))))
+    )
+
+    tracks: dict[int, dict[int, tuple[int, int]]] = {}
+    for bi, (kind, orig_box, b_box, _, _, _) in enumerate(bubbles):
+        ox0, oy0, ox1, oy1 = orig_box
+        ocx, ocy = (ox0 + ox1) / 2.0, (oy0 + oy1) / 2.0
+        if kind == "dialog":
+            is_yellow, band = False, (int(180 * s_scale), int(575 * s_scale))
+        else:
+            is_yellow = any(
+                _match_tracked_box(
+                    _detect_roi_boxes(_get(orig_frames[k]), orig_box, True, W, s_scale, int(160 * s_scale), int(715 * s_scale)),
+                    orig_box, orig_box, W, s_scale,
+                ) is not None
+                for k in (n // 2, n // 4, (3 * n) // 4)
+            )
+            band = (int(160 if is_yellow else 565) * s_scale, int(715 * s_scale))
+            band = (int(band[0]), int(band[1]))
+
+        # Probe edges + sparse interior to detect movement before scanning every frame.
+        anchor_pos, anchor_box, best_anchor_d = n // 2, orig_box, 1e18
+        moved = False
+        for pi in probe_idx:
+            cands = _detect_roi_boxes(_get(orig_frames[pi]), orig_box, is_yellow, W, s_scale, band[0], band[1])
+            m = _match_tracked_box(cands, orig_box, orig_box, W, s_scale)
+            if m is None:
+                continue
+            mcx, mcy = (m[0] + m[2]) / 2.0, (m[1] + m[3]) / 2.0
+            d = abs(mcx - ocx) + abs(mcy - ocy)
+            if d < best_anchor_d:
+                best_anchor_d, anchor_pos, anchor_box = d, pi, m
+            rdx = _rigid_shift(m[0] - ox0, m[2] - ox1)
+            rdy = _rigid_shift(m[1] - oy0, m[3] - oy1)
+            if abs(rdx) > move_thr or abs(rdy) > move_thr:
+                moved = True
+        if not moved:
+            continue
+
+        seq: list[tuple[int, int, int, int] | None] = [None] * n
+        seq[anchor_pos] = anchor_box
+        prev = anchor_box
+        for i in range(anchor_pos + 1, n):
+            cands = _detect_roi_boxes(_get(orig_frames[i]), prev, is_yellow, W, s_scale, band[0], band[1])
+            m = _match_tracked_box(cands, prev, orig_box, W, s_scale)
+            if m is not None:
+                seq[i] = m
+                prev = m
+        prev = anchor_box
+        for i in range(anchor_pos - 1, -1, -1):
+            cands = _detect_roi_boxes(_get(orig_frames[i]), prev, is_yellow, W, s_scale, band[0], band[1])
+            m = _match_tracked_box(cands, prev, orig_box, W, s_scale)
+            if m is not None:
+                seq[i] = m
+                prev = m
+
+        filled = _fill_track_gaps(seq, orig_box)
+        raw_dx, raw_dy = [], []
+        bw = b_box[2] - b_box[0]
+        for fx0, fy0, fx1, fy1 in filled:
+            dx = _rigid_shift(fx0 - ox0, fx1 - ox1)
+            dy = _rigid_shift(fy0 - oy0, fy1 - oy1)
+            if dx != 0 and (fx1 - fx0) + 2 * req_pad <= bw:
+                if b_box[0] + dx > fx0 - req_pad:
+                    dx = int(fx0 - req_pad - b_box[0])
+                if b_box[2] + dx < fx1 + req_pad:
+                    dx = int(fx1 + req_pad - b_box[2])
+            raw_dx.append(dx)
+            raw_dy.append(dy)
+
+        min_y = (title_box[3] + 2) if title_box else 0
+        if kind == "dialog" and lyric_floor > 0 and b_box[1] >= lyric_floor:
+            min_y = max(min_y, lyric_floor)
+        offsets: dict[int, tuple[int, int]] = {}
+        max_disp = 0
+        for i, fi in enumerate(orig_frames):
+            lo, hi = max(0, i - 1), min(n, i + 2)
+            sdx = sorted(raw_dx[lo:hi])[(hi - lo) // 2]
+            sdy = sorted(raw_dy[lo:hi])[(hi - lo) // 2]
+            sdx = max(-b_box[0], min((W - 1) - b_box[2], sdx))
+            sdy = max(min_y - b_box[1], min((H - 1) - b_box[3], sdy))
+            max_disp = max(max_disp, abs(sdx), abs(sdy))
+            offsets[fi] = (sdx, sdy)
+        if max_disp > move_thr:
+            tracks[bi] = offsets
+    return tracks

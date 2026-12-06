@@ -18,6 +18,7 @@ from .detector import (
     parse_dialog_srt,
     parse_lyric_srt,
     shift_cues,
+    track_moving_bubbles,
     write_dialog_srt,
 )
 from .layout import layout_segment, verify_layout
@@ -45,6 +46,7 @@ from .renderer import (
     apply_1x1_canvas,
     blend_layer,
     build_lyric_sprite,
+    render_bubble_overlay,
     render_static_overlay,
     rgba_to_layer,
     validate_vn_font,
@@ -184,6 +186,9 @@ def _render_frame(ctx: dict, out_i: int) -> tuple[np.ndarray, int, bool]:
         seg = ctx["frame_to_seg"].get(out_i)
         if ctx["do_a"] and seg is not None:
             blend_layer(fg_bgr, ctx["overlay_layers"].get(seg))
+            for layer, offsets in ctx.get("moving_layers", {}).get(seg, ()):
+                dx, dy = offsets.get(orig_i, (0, 0))
+                blend_layer(fg_bgr, layer, dx=dx, dy=dy)
         if ctx["do_b"]:
             t = (out_i - 1) / ctx["fps"]
             for t0, t1, layer, xmin, xmax in ctx["lyric_layers"]:
@@ -319,7 +324,7 @@ def main(argv: list[str] | None = None) -> None:
             if has_old_pink:
                 refs_path = ""
                 if cacheable and src_dir == raw_dir:
-                    refs_key = hashlib.sha1(json.dumps([lyric_box, round(s_scale, 4), scenes]).encode()).hexdigest()[:12]
+                    refs_key = hashlib.sha1(json.dumps(["v2", lyric_box, round(s_scale, 4), scenes]).encode()).hexdigest()[:12]
                     refs_path = os.path.join(raw_dir, f"clean_refs_{refs_key}.npz")
                     if os.path.isfile(refs_path):
                         try:
@@ -348,6 +353,7 @@ def main(argv: list[str] | None = None) -> None:
         do_a = not args.skip_a
         seg_layouts, title_info, overlay_cache = [], None, {}
         frame_to_seg = {}
+        moving_layers: dict[int, list[tuple[dict, dict[int, tuple[int, int]]]]] = {}
         match_diag: list[tuple[int, int, int, int, int]] = []
         if do_a:
             print("[4/5] Bước A/B: Khớp thoại & dàn bong bóng...", flush=True)
@@ -475,9 +481,6 @@ def main(argv: list[str] | None = None) -> None:
             for idx, (s, e, si, items) in enumerate(matched):
                 bbls = layout_segment(ddraw, items, W, H, s_scale)
                 seg_layouts.append((s, e, si, bbls))
-                overlay_cache[idx] = render_static_overlay(W, H, title_box, title_cue[2], f_title, bbls, s_scale)
-                for out_fi in range(s, e + 1):
-                    frame_to_seg[out_fi] = idx
             try:
                 verify_layout(title_orig, title_box, seg_layouts, W, H, s_scale)
             except AssertionError as exc:
@@ -498,6 +501,26 @@ def main(argv: list[str] | None = None) -> None:
                     hint = "Kiểm tra lại độ dài câu thoại/nhãn ở đoạn này"
                 print(f"[gợi ý sửa layout]{loc} {msg} -> {hint}", flush=True)
                 raise
+            lyric_floor_track = int(165 * s_scale) if do_b else 0
+            track_cache: dict[tuple, dict[int, dict[int, tuple[int, int]]]] = {}
+            for idx, (s, e, si, bbls) in enumerate(seg_layouts):
+                orig_frames = [schedule[fi - 1] for fi in range(s, e + 1)]
+                tkey = (tuple(orig_frames), tuple(b[1] for b in bbls))
+                tracks = track_cache.get(tkey)
+                if tracks is None:
+                    tracks = track_moving_bubbles(
+                        src_dir, orig_frames, bbls, H, W,
+                        title_box=title_box, lyric_floor=lyric_floor_track,
+                    )
+                    track_cache[tkey] = tracks
+                static_bbls = [b for bi, b in enumerate(bbls) if bi not in tracks]
+                overlay_cache[idx] = render_static_overlay(W, H, title_box, title_cue[2], f_title, static_bbls, s_scale)
+                for bi, offsets in tracks.items():
+                    layer = rgba_to_layer(render_bubble_overlay(W, H, bbls[bi], s_scale))
+                    if layer is not None:
+                        moving_layers.setdefault(idx, []).append((layer, offsets))
+                for out_fi in range(s, e + 1):
+                    frame_to_seg[out_fi] = idx
 
         lyric_sprites = []
         if do_b:
@@ -535,6 +558,7 @@ def main(argv: list[str] | None = None) -> None:
             "clean_refs": clean_refs, "s_scale": s_scale, "lyric_box": lyric_box,
             "has_old_pink": has_old_pink, "do_a": do_a, "do_b": do_b,
             "frame_to_seg": frame_to_seg, "overlay_layers": overlay_layers,
+            "moving_layers": moving_layers,
             "lyric_layers": lyric_layers, "lyric_y": lyric_y, "fps": fps,
             "W": W, "H": H, "out_w": out_w, "out_h": out_h, "ratio": args.ratio,
             "pad": args.pad, "blur": args.blur, "target_1x1": target_1x1,

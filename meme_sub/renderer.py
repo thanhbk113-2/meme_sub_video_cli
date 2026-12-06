@@ -62,6 +62,13 @@ def draw_bubble(
         d.text((cx - lw / 2.0, cy + idx * (lh + gap)), ln, font=font, fill=text_rgba)
 
 
+def _draw_bubble_item(layer: Image.Image, item: tuple, s_scale: float) -> None:
+    kind, _, box, text, font, _ = item
+    bg = (255, 255, 255, 255) if kind == "dialog" else (255, 214, 10, 255)
+    rad = 14 if kind == "dialog" else 12
+    draw_bubble(layer, box, text, font, bg, (15, 15, 15, 255), s_scale, radius=rad)
+
+
 def render_static_overlay(
     W: int,
     H: int,
@@ -73,10 +80,15 @@ def render_static_overlay(
 ) -> Image.Image:
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw_bubble(layer, title_box, title_text, title_font, (255, 214, 10, 255), (15, 15, 15, 255), s_scale, radius=14)
-    for kind, _, box, text, font, _ in bubbles:
-        bg = (255, 255, 255, 255) if kind == "dialog" else (255, 214, 10, 255)
-        rad = 14 if kind == "dialog" else 12
-        draw_bubble(layer, box, text, font, bg, (15, 15, 15, 255), s_scale, radius=rad)
+    for item in bubbles:
+        _draw_bubble_item(layer, item, s_scale)
+    return layer
+
+
+def render_bubble_overlay(W: int, H: int, bubble: tuple, s_scale: float) -> Image.Image:
+    """Render a single bubble into an RGBA layer for per-frame offset blending."""
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    _draw_bubble_item(layer, bubble, s_scale)
     return layer
 
 
@@ -149,11 +161,13 @@ def rgba_to_layer(img: Image.Image) -> dict | None:
     }
 
 
-def blend_layer(frame_bgr: np.ndarray, layer: dict, alpha: np.ndarray | None = None, dy: int = 0) -> None:
+def blend_layer(frame_bgr: np.ndarray, layer: dict, alpha: np.ndarray | None = None, dy: int = 0, dx: int = 0) -> None:
     """Alpha-blend a precomputed layer into a BGR frame in place, bbox only."""
     if layer is None:
         return
     x0, y0, x1, y1 = layer["box"]
+    x0 += dx
+    x1 += dx
     y0 += dy
     y1 += dy
     H, W = frame_bgr.shape[:2]
@@ -162,7 +176,7 @@ def blend_layer(frame_bgr: np.ndarray, layer: dict, alpha: np.ndarray | None = N
     if x0 >= x1 or y0 >= y1:
         return
     bx0, by0 = layer["box"][0], layer["box"][1]
-    ry0, ry1, rx0, rx1 = y0 - by0 - dy, y1 - by0 - dy, x0 - bx0, x1 - bx0
+    ry0, ry1, rx0, rx1 = y0 - by0 - dy, y1 - by0 - dy, x0 - bx0 - dx, x1 - bx0 - dx
     a = (layer["alpha"] if alpha is None else alpha)[ry0:ry1, rx0:rx1]
     a3 = a[:, :, None]
     roi = frame_bgr[y0:y1, x0:x1].astype(np.float32)
@@ -213,8 +227,14 @@ def apply_1x1_canvas(
 
     src = clean_bgr.copy() if pad_mode == "blur_clean" else fg_bgr.copy()
     if pad_mode == "blur_clean":
-        # Strip original yellow title (y=0..74*s) before blur so top pad has zero yellow bleed
+        # Strip original yellow title (including tall banners past 74*s) before blur so top pad has zero yellow bleed.
         tcut = min(H // 2, int(round(74 * s_scale)))
+        top_lim = min(H // 2, int(round(160 * s_scale)))
+        top = src[:top_lim]
+        B, G, R = top[:, :, 0].astype(int), top[:, :, 1].astype(int), top[:, :, 2].astype(int)
+        yel_rows = np.where(((R > 165) & (G > 130) & (B < 105) & (R - B > 50)).sum(axis=1) >= max(20, int(W * 0.15)))[0]
+        if len(yel_rows):
+            tcut = max(tcut, min(H // 2, int(yel_rows.max()) + max(3, int(round(6 * s_scale)))))
         if tcut > 0:
             src[0:tcut, :] = src[2 * tcut - 1:tcut - 1:-1, :]
 

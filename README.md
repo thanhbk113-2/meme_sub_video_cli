@@ -51,7 +51,7 @@ pip install -r requirements.txt
 - **Cue #1**: Tiêu đề tiếng Việt (chạy suốt video).
 - **Từ Cue #2 trở đi**: `[Tên vai] lời thoại`. Với nhân vật chỉ hiện nhãn tên mà **không có thoại**, có thể ghi cue chỉ có `[Tên vai]` (hoặc truyền cờ `--labels "Bạn thân, Bạn"`). Ưu tiên nhãn vàng; nếu không tìm thấy nhãn vàng hợp lệ, công cụ thử nhãn trắng viền tối ở dải dưới khung hình.
 - **Nhận diện dấu câu và nhãn bị che**: các mảnh chữ trắng cùng dòng, kể cả dấu phẩy cách xa hơn, được gom trước khi lọc kích thước. Nhãn bị che có thể được bù từ đoạn gần nhất trong cùng cảnh nếu tên vai còn có cue hoạt động và vị trí không đè hộp đã có. Không có mẫu nhãn cùng cảnh thì không tự tạo nhãn.
-- **Thoại trượt ngang**: công cụ dò thêm từng khung mẫu và khôi phục hộp xuất hiện trong hơn 60% số khung, nếu chuyển động nằm trong ngưỡng ghép track. Không bảo đảm bắt được mọi chuyển động.
+- **Thoại & nhãn di chuyển**: công cụ dò thêm từng khung mẫu để khôi phục thoại trượt xuất hiện hơn 60% số khung, đồng thời `track_moving_bubbles` theo dõi dịch chuyển thực (khi cả hai mép hộp cùng dời) để bong bóng thoại/nhãn bám theo từng khung khi nhân vật trượt cảnh, tránh hở chữ gốc nhưng vẫn giữ nguyên vị trí với nhãn đứng yên. Không bảo đảm bắt được mọi chuyển động quá nhanh hoặc bị mờ nặng.
 - **Kiểm tra cú pháp SRT**: lỗi được báo kèm tên file, cue/block và gợi ý sửa; không tự ghi lại file. Dùng mốc `HH:MM:SS,mmm`, phút/giây nhỏ hơn 60, mốc cuối lớn hơn mốc đầu; không để dòng trống ngăn số cue, thời gian và nội dung. Dùng `[Tên vai]`, không dùng `【Tên vai】`.
 - Nếu nhiều nhân vật nói **cùng thời điểm**, viết các cue theo thứ tự nhân vật **từ trái sang phải** trên khung hình để khớp đúng bong bóng.
 
@@ -225,10 +225,10 @@ Mặc định xuất cạnh video nguồn; riêng video tải trong `.meme_sub_f
 
 ### Kiểm tra tự động (`python -m pytest`)
 
-Lệnh `python -m pytest` chạy **61 bài kiểm tra tự động** (`48` test lõi CLI trong `tests/test_meme_sub.py` và `13` test web trong `tests/test_web.py`) bằng dữ liệu giả lập, giúp kiểm tra nhanh sau mỗi lần sửa code mà không cần render video thật:
+Lệnh `python -m pytest` chạy **63 bài kiểm tra tự động** (`50` test lõi CLI trong `tests/test_meme_sub.py` và `13` test web trong `tests/test_web.py`) bằng dữ liệu giả lập, giúp kiểm tra nhanh sau mỗi lần sửa code mà không cần render video thật:
 
 - **Đọc & kiểm tra SRT**: kiểm tra đọc tiêu đề, cue thoại `[Tên vai]`, cue chỉ có nhãn, dịch mốc thời gian và báo `ValueError` khi SRT rỗng/sai cú pháp.
-- **Dò hộp thoại & khớp cảnh (`detector.py`)**: kiểm tra gom dấu câu rời, lọc đốm trắng mảnh không phải chữ, giữ nhãn vàng tách khỏi chi tiết nền gần kề, bù nhãn và chia đoạn đúng mốc chuyển cảnh/lặp video.
+- **Dò hộp thoại, bám di chuyển & khớp cảnh (`detector.py`)**: kiểm tra gom dấu câu rời, lọc đốm trắng mảnh không phải chữ, giữ nhãn vàng tách khỏi chi tiết nền gần kề, bù nhãn, bám nhãn trượt theo từng khung (bỏ qua loang nền một phía ở nhãn đứng yên) và chia đoạn đúng mốc chuyển cảnh/lặp video.
 - **Chạy thử (`--dry-run`)**: bảo đảm dry-run chỉ đếm `boxes`/`cues` trên khung gốc, không dọn logo, không đòi font chữ hay render MP4/PNG.
 - **Dựng lớp chữ, cache & ổ đĩa**: kiểm tra hiệu ứng lớp chữ, lưu/đọc cache khung hình, kiểm tra dung lượng trống trước khi tách khung và dọn dữ liệu dở nếu FFmpeg lỗi.
 - **Âm thanh & quản lý file**: kiểm tra lệnh lọc âm thanh `sweet` của FFmpeg, ghi đè file tải trùng tên và tự xóa bản xuất cũ để chỉ giữ bản mới nhất.
