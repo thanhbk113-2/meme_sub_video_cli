@@ -187,25 +187,31 @@ def _extract_boxes(
             continue
         out.append((x0, y0, x1, y1))
     if not is_yellow:
-        # Join spaced punctuation and detached glyph parts after the sparse-detail filter.
+        # Join spaced punctuation (including full-width commas) and detached glyph parts.
         gap = max(6, int(round(22 * s_scale)))
+        comma_gap = max(10, int(round(35 * s_scale)))
         merged = []
         for box in sorted(out):
             x0, y0, x1, y1 = box
             for i, (a0, b0, a1, b1) in enumerate(merged):
                 overlap_y = min(y1, b1) - max(y0, b0)
-                if x0 - a1 <= gap and overlap_y >= 0.5 * min(y1 - y0, b1 - b0):
+                min_bh = min(y1 - y0, b1 - b0)
+                dx = x0 - a1
+                if (dx <= gap and overlap_y >= 0.5 * min_bh) or (dx <= comma_gap and overlap_y >= 0.75 * min_bh):
                     merged[i] = (min(x0, a0), min(y0, b0), max(x1, a1), max(y1, b1))
                     break
             else:
                 merged.append(box)
-# Apply size limits after joining narrow punctuation to its sentence.
-        min_dlg_h = int(22 * s_scale)
+        # Apply size limits after joining narrow punctuation to its sentence.
+        min_dlg_h = max(14, int(26 * s_scale))
         out = [
             b for b in merged
             if b[2] - b[0] >= max(min_w, int(0.8 * (b[3] - b[1]))) and b[3] - b[1] >= min_dlg_h
         ]
-    return sorted(out, key=lambda b: ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0))
+        out = [
+            b for b in merged
+            if b[2] - b[0] >= max(min_w, int(0.8 * (b[3] - b[1]))) and b[3] - b[1] >= min_dlg_h
+        ]
     return sorted(out, key=lambda b: ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0))
 
 

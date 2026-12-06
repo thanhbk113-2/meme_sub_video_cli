@@ -29,7 +29,13 @@ def show_progress(label: str, cur: int, total: int) -> None:
 
 
 def run_cmd(cmd: list[str]) -> str:
-    r = subprocess.run(cmd, capture_output=True, text=True)
+    r = subprocess.run(
+        cmd,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
     if r.returncode != 0:
         raise RuntimeError(f"Command failed ({' '.join(cmd)}): {r.stderr.strip()}")
     return r.stdout
