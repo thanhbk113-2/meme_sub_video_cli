@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, urlparse
 import cv2
 
 from .audio_mux import cut_mp3_file, mp3_cut_state, uncut_mp3_file
+from .cli import analyze_step_a_for_ui
 from .fetch_audio import (
     download_from_link,
     download_video_from_bilibili,
@@ -142,6 +143,9 @@ def build_cli_args(data: dict) -> list[str]:
 
     if data.get("preview_only"):
         args.append("--preview-only")
+    layout_json = (data.get("layout_json") or "").strip()
+    if layout_json and mode != "skip_a":
+        args += ["--layout-json", layout_json]
     if data.get("dry_run"):
         args.append("--dry-run")
     if data.get("sync") and mode != "only_a" and not skip_mp3:
@@ -386,10 +390,18 @@ def _reader_thread(proc: subprocess.Popen) -> None:
 
 
 def _start_run(data: dict) -> dict:
-    cli_args = build_cli_args(data)
     work_dir = os.path.abspath((data.get("dir") or "").strip() or os.getcwd())
     if not os.path.isdir(work_dir):
         raise FileNotFoundError(f"Directory not found: {work_dir}")
+    overrides = data.get("layout_overrides")
+    if isinstance(overrides, dict) and (overrides.get("title_box") or overrides.get("bubbles") or overrides.get("added_bubbles")) and data.get("mode", "full") != "skip_a":
+        ov_dir = os.path.join(work_dir, MANAGED_DIR)
+        os.makedirs(ov_dir, exist_ok=True)
+        ov_path = os.path.join(ov_dir, "layout_overrides.json")
+        with open(ov_path, "w", encoding="utf-8") as f:
+            json.dump(overrides, f, ensure_ascii=False)
+        data = {**data, "layout_json": os.path.join(MANAGED_DIR, "layout_overrides.json")}
+    cli_args = build_cli_args(data)
     cmd = [sys.executable, "-u", "-m", "meme_sub.cli", *cli_args]
     cmd_str = "python -m meme_sub.cli" + (" " + " ".join(shlex.quote(a) for a in cli_args) if cli_args else "")
 
@@ -691,6 +703,13 @@ class WebHandler(BaseHTTPRequestHandler):
                 else:
                     raise ValueError(f"Loại tải không hỗ trợ: {kind}")
                 self._send_json(res)
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 400)
+            return
+
+        if parsed.path == "/api/analyze-bubbles":
+            try:
+                self._send_json(analyze_step_a_for_ui(data))
             except Exception as exc:
                 self._send_json({"error": str(exc)}, 400)
             return

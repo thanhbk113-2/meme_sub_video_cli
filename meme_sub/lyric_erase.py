@@ -81,7 +81,7 @@ def _yellow_banner_masks(ctx: np.ndarray, s_scale: float) -> tuple[np.ndarray, n
     h, w = ctx.shape[:2]
     B, G, R = ctx[:, :, 0].astype(int), ctx[:, :, 1].astype(int), ctx[:, :, 2].astype(int)
     yel = (R > 155) & (G > 120) & (B < 115) & (R - B > 45)
-    yel[min(h, int(130 * s_scale)):, :] = False
+    yel[min(h, int(155 * s_scale)):, :] = False
     yel_rows = yel.sum(axis=1) >= max(20, int(w * 0.12))
     yel[~yel_rows, :] = False
     if not yel.any():

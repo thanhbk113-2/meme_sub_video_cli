@@ -282,8 +282,9 @@
 
     <section class="card" id="box-editor-card">
       <div class="log-head">
-        <h2>3b. Kéo thả ô chọn vùng xóa (4 góc trên khung video)</h2>
+        <h2>3b. Căn chỉnh ô vuông &amp; dàn bong bóng (4 góc trên khung video)</h2>
         <div class="actions">
+          <button type="button" id="btn-analyze-bubbles" class="btn-pri">Tự động dàn bong bóng (4/5)</button>
           <button type="button" id="btn-load-frame" class="btn-sec">Tải khung</button>
           <button type="button" id="btn-default-box" class="btn-sec">Khung mặc định</button>
           <button type="button" id="btn-clear-box" class="btn-sec">Xóa ô đang chọn</button>
@@ -295,6 +296,7 @@
           <div class="radio-row">
             <label><input type="radio" name="box_target" value="lyric_box" checked> Vùng xóa lời nhạc (<code>--lyric-box</code>)</label>
             <label><input type="radio" name="box_target" value="box"> Vùng xóa logo (<code>--box</code>)</label>
+            <label><input type="radio" name="box_target" value="bubbles"> Bong bóng &amp; tiêu đề (Bước 4/5)</label>
           </div>
         </div>
         <div class="field">
@@ -307,7 +309,7 @@
           </div>
         </div>
       </div>
-      <div class="row-2">
+      <div id="erase-box-row" class="row-2">
         <label class="field">
           <span>Vùng xóa lời (<code>--lyric-box X0 Y0 X1 Y1</code>)</span>
           <input type="text" id="lyric_box" placeholder="Tự động (hoặc kéo thả ô bên dưới)">
@@ -317,9 +319,34 @@
           <span class="muted">Bấm Phát để xem video chạy dưới ô vuông, Tạm dừng rồi kéo 4 góc hoặc giữa ô để chỉnh vùng xóa.</span>
         </div>
       </div>
+      <div id="bubble-toolbar" class="subpanel hidden">
+        <div class="subpanel-head">
+          <strong id="seg-info">Chưa dàn bong bóng. Bấm "Tự động dàn bong bóng (4/5)".</strong>
+          <div class="actions">
+            <label class="inline-check"><input type="checkbox" id="chk-opaque-preview"> Xem nền đặc (giống render)</label>
+            <button type="button" id="btn-seg-prev" class="btn-sec">&lt; Đoạn trước</button>
+            <button type="button" id="btn-seg-next" class="btn-sec">Đoạn sau &gt;</button>
+            <button type="button" id="btn-bubble-reset-one" class="btn-sec">Reset ô này</button>
+            <button type="button" id="btn-bubble-reset-all" class="btn-sec">Reset tất cả</button>
+          </div>
+        </div>
+        <div id="seg-pills" class="seg-pills"></div>
+        <div id="seg-cues-list" class="seg-cues-list"></div>
+        <div class="row-2">
+          <label class="field">
+            <span id="active-bubble-name">Ô đang chọn (chưa chọn)</span>
+            <input type="text" id="active-bubble-coords" placeholder="Chọn một ô vuông trên video rồi kéo 4 góc hoặc nhập X0 Y0 X1 Y1">
+          </label>
+          <div class="field">
+            <span>Trạng thái chỉnh sửa</span>
+            <div id="bubble-msg" class="muted msg-line">Bấm "Tự động dàn bong bóng (4/5)" để hiển thị tiêu đề &amp; bong bóng thoại lên khung video.</div>
+          </div>
+        </div>
+      </div>
       <div class="stage-wrap">
         <div id="frame-stage" class="frame-stage hidden">
           <video id="frame-video" preload="metadata" playsinline></video>
+          <div id="bubbles-layer" class="bubbles-layer hidden"></div>
           <div id="drag-box" class="drag-box hidden">
             <span id="drag-label" class="drag-label"></span>
             <div class="handle nw" data-h="nw"></div>
@@ -351,6 +378,7 @@
     <section class="card cmd-bar">
       <code id="cmd-preview">python -m meme_sub.cli</code>
       <div class="actions">
+        <button type="button" id="btn-preview-bubbles-bar" class="btn-sec">Preview bong bóng (4/5)</button>
         <button type="button" id="btn-cleanup" class="btn-danger">Xóa file tải &amp; sao lưu</button>
         <button type="button" id="btn-copy" class="btn-sec">Copy lệnh</button>
         <button type="button" id="btn-stop" class="btn-danger" disabled>Dừng</button>

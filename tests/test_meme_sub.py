@@ -775,3 +775,53 @@ def test_match_cues_silent_entry_and_no_role_swap(monkeypatch):
     assert seg0_lbls == {"Left": left_box, "Right": right_box}
     seg1_lbls = {it[2]: it[1] for it in matched[1][3] if it[0] == "label"}
     assert seg1_lbls == {"Right": right_box, "Left": left_box}
+
+
+def test_detect_title_box_captures_tall_two_line_title(tmp_path):
+    import cv2
+    from meme_sub.detector import detect_title_box
+
+    fdir = tmp_path / "tall_title"
+    fdir.mkdir()
+    pil = Image.new("RGB", (960, 720), (110, 110, 110))
+    d = ImageDraw.Draw(pil)
+    font = ImageFont.truetype(FONT_UI_BOLD, 44)
+    # Line 1 near top, Line 2 extending past y=105 down to ~138
+    d.text((140, 18), "LINE ONE TITLE", font=font, fill=(250, 220, 15), stroke_width=4, stroke_fill=(0, 0, 0))
+    d.text((280, 78), "LINE TWO", font=font, fill=(250, 220, 15), stroke_width=4, stroke_fill=(0, 0, 0))
+    im = cv2.cvtColor(np.array(pil), cv2.COLOR_RGB2BGR)
+    cv2.imwrite(str(fdir / "000001.png"), im)
+
+    tx0, ty0, tx1, ty1 = detect_title_box(str(fdir), 720, 960)
+    assert tx0 <= 145 and ty0 <= 36 and tx1 >= 440 and ty1 >= 120
+
+
+def test_apply_layout_overrides_and_verify(tmp_path):
+    import json
+    from meme_sub.cli import _apply_layout_overrides
+
+    W, H, s = 960, 720, 1.0
+    draw = ImageDraw.Draw(Image.new("RGBA", (W, H)))
+    f_title = ImageFont.truetype(FONT_UI_BOLD, 25)
+    f_dlg = ImageFont.truetype(FONT_UI_BOLD, 22)
+    title_orig = (60, 14, 900, 130)
+    title_box = compute_bubble_box(draw, "title", title_orig, "Tiêu đề mẫu", f_title, W, H, s)
+    dlg_orig = (100, 260, 380, 310)
+    dlg_box = compute_bubble_box(draw, "dialog", dlg_orig, "Xin chào bạn rất nhiều nhé", f_dlg, W, H, s)
+    seg_layouts = [(1, 30, 0, [("dialog", dlg_orig, dlg_box, "Xin chào bạn rất nhiều nhé", f_dlg, "Bạn")])]
+
+    ov = tmp_path / "ov.json"
+    ov.write_text(json.dumps({
+        "title_box": [120, 10, 840, 150],
+        "bubbles": {"0:0": [80, 150, 280, 240]},
+        "added_bubbles": {"0": [{"kind": "dialog", "role": "Kẻ thù", "text": "Câu thêm tay", "box": [320, 260, 540, 340]}]},
+    }), encoding="utf-8")
+    new_t, new_tbox, new_ft, skip_t, skip_b = _apply_layout_overrides(
+        str(ov), "Tiêu đề mẫu rất dài cần xuống dòng gọn", title_box, f_title, seg_layouts, draw, W, H, s
+    )
+    assert skip_t and new_tbox == (120, 10, 840, 150)
+    assert (0, 0) in skip_b and seg_layouts[0][3][0][2] == (80, 150, 280, 240)
+    assert (0, 1) in skip_b and seg_layouts[0][3][1][2] == (320, 260, 540, 340)
+    # Overridden dialog moved into y=150 (<165) must pass verify_layout without AssertionError
+    verify_layout(title_orig, new_tbox, seg_layouts, W, H, s, skip_title=skip_t, skip_bubbles=skip_b)
+    assert new_ft is not None and new_t

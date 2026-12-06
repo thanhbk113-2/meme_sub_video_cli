@@ -6,6 +6,41 @@ let pollTimer = null;
 let lastOutputPath = null;
 let videoMeta = { width: 0, height: 0, duration: 0 };
 let dragState = null;
+let bubbleLayout = null;
+let bubbleOverrides = { title_box: null, bubbles: {}, addedCount: 0 };
+let selectedBubbleKey = "title";
+let renderedSegKey = null;
+
+function collectAddedBubbles() {
+  if (!bubbleLayout || !bubbleLayout.segments) return {};
+  const added = {};
+  for (const seg of bubbleLayout.segments) {
+    const list = seg.bubbles.filter((b) => b.added).map((b) => {
+      const k = `${seg.index}:${b.bi}`;
+      return { kind: b.kind, role: b.role, text: b.text, box: bubbleOverrides.bubbles[k] || b.box };
+    });
+    if (list.length) added[String(seg.index)] = list;
+  }
+  return added;
+}
+
+function hasBubbleOverrides() {
+  return Boolean(bubbleOverrides.title_box) || Object.keys(bubbleOverrides.bubbles).length > 0 || bubbleOverrides.addedCount > 0;
+}
+
+function activeBubbleOverrides() {
+  if (!hasBubbleOverrides()) return null;
+  const added = collectAddedBubbles();
+  const regularBubbles = {};
+  for (const [k, v] of Object.entries(bubbleOverrides.bubbles)) {
+    if (!k.includes(":add_")) regularBubbles[k] = v;
+  }
+  return {
+    title_box: bubbleOverrides.title_box ? [...bubbleOverrides.title_box] : null,
+    bubbles: regularBubbles,
+    added_bubbles: added,
+  };
+}
 
 function getMode() {
   return document.querySelector('input[name="mode"]:checked').value;
@@ -41,6 +76,7 @@ function collectPayload() {
     preview_only: $("preview_only").checked,
     dry_run: $("dry_run").checked,
     sync: $("sync").checked,
+    layout_overrides: activeBubbleOverrides(),
   };
 }
 
@@ -84,6 +120,9 @@ function buildCliString(d) {
   if (d.lyric_box) args.push("--lyric-box", d.lyric_box);
   if (d.labels && d.mode !== "skip_a") args.push("--labels", quoteArg(d.labels));
   if (d.preview_only) args.push("--preview-only");
+  if (d.layout_overrides && d.mode !== "skip_a") {
+    args.push("--layout-json", quoteArg(".meme_sub_files/layout_overrides.json"));
+  }
   if (d.dry_run) args.push("--dry-run");
   if (d.sync && d.mode !== "only_a" && !skipMp3) args.push("--sync");
   return "python -m meme_sub.cli" + (args.length ? " " + args.join(" ") : "");
@@ -99,6 +138,8 @@ function syncUi() {
   $("wrap-dich").classList.toggle("dimmed", mode === "skip_a");
   $("wrap-labels").classList.toggle("dimmed", mode === "skip_a");
   $("labels").disabled = mode === "skip_a";
+  $("btn-analyze-bubbles").disabled = mode === "skip_a";
+  $("btn-preview-bubbles-bar").disabled = mode === "skip_a";
   $("wrap-loinhac").classList.toggle("dimmed", mode === "only_a");
   $("wrap-mp3").classList.toggle("dimmed", mode === "only_a");
   $("skip_mp3").disabled = mode === "only_a";
@@ -133,11 +174,24 @@ function parseBoxValue(raw) {
 
 function syncBoxOverlay() {
   const target = activeBoxTarget();
+  const isBubbles = target === "bubbles";
+  $("erase-box-row").classList.toggle("hidden", isBubbles);
+  $("bubble-toolbar").classList.toggle("hidden", !isBubbles);
+  $("btn-default-box").classList.toggle("hidden", isBubbles);
+  $("btn-clear-box").textContent = isBubbles ? "Reset ô đang chọn" : "Xóa ô đang chọn";
   const boxEl = $("drag-box");
+  const bLayer = $("bubbles-layer");
   if (!videoMeta.width || !videoMeta.height) {
     boxEl.classList.add("hidden");
+    bLayer.classList.add("hidden");
     return;
   }
+  if (isBubbles) {
+    boxEl.classList.add("hidden");
+    renderBubblesOverlay(true);
+    return;
+  }
+  bLayer.classList.add("hidden");
   boxEl.classList.toggle("logo-mode", target === "box");
   const coords = parseBoxValue($(target).value);
   if (!coords) {
@@ -153,6 +207,247 @@ function syncBoxOverlay() {
   $("drag-label").textContent = `${x0}, ${y0} → ${x1}, ${y1}`;
 }
 
+function getActiveSegment() {
+  if (!bubbleLayout || !bubbleLayout.segments || !bubbleLayout.segments.length) return null;
+  const vid = $("frame-video");
+  const rawT = Number.isFinite(vid.currentTime) ? vid.currentTime : 0;
+  const t = Math.max(0, rawT - (bubbleLayout.trim_sec || 0));
+  const segs = bubbleLayout.segments;
+  for (let i = 0; i < segs.length; i++) {
+    const seg = segs[i];
+    const last = i === segs.length - 1;
+    if (t >= seg.t0 - 0.005 && (last ? t <= seg.t1 + 0.05 : t < seg.t1)) return seg;
+  }
+  return t < segs[0].t0 ? segs[0] : null;
+}
+
+function findBubbleEntry(key) {
+  if (!bubbleLayout) return null;
+  if (key === "title") {
+    return { key: "title", kind: "title", text: bubbleLayout.title.text, role: null, defBox: bubbleLayout.title.box };
+  }
+  const [siStr, biStr] = String(key).split(":");
+  const seg = bubbleLayout.segments.find((s) => String(s.index) === siStr);
+  const b = seg && seg.bubbles.find((x) => String(x.bi) === biStr);
+  if (!b) return null;
+  return { key, kind: b.kind, text: b.text, role: b.role, defBox: b.box };
+}
+
+function getBubbleCoords(key) {
+  if (key === "title") return bubbleOverrides.title_box || (bubbleLayout ? bubbleLayout.title.box : null);
+  if (bubbleOverrides.bubbles[key]) return bubbleOverrides.bubbles[key];
+  const entry = findBubbleEntry(key);
+  return entry ? entry.defBox : null;
+}
+
+function isBubbleEdited(key) {
+  return key === "title" ? Boolean(bubbleOverrides.title_box) : Boolean(bubbleOverrides.bubbles[key]);
+}
+
+function setBubbleCoords(key, x0, y0, x1, y1) {
+  const W = (bubbleLayout && bubbleLayout.width) || videoMeta.width || 960;
+  const H = (bubbleLayout && bubbleLayout.height) || videoMeta.height || 720;
+  const cx0 = Math.max(0, Math.min(W - 16, Math.round(x0)));
+  const cy0 = Math.max(0, Math.min(H - 16, Math.round(y0)));
+  const cx1 = Math.max(cx0 + 16, Math.min(W - 1, Math.round(x1)));
+  const cy1 = Math.max(cy0 + 16, Math.min(H - 1, Math.round(y1)));
+  const box = [cx0, cy0, cx1, cy1];
+  if (key === "title") bubbleOverrides.title_box = box;
+  else bubbleOverrides.bubbles[key] = box;
+  updateBubbleElementStyle(key, box);
+  updateBubbleToolbar();
+  $("cmd-preview").textContent = buildCliString(collectPayload());
+}
+
+function updateBubbleElementStyle(key, box) {
+  const layer = $("bubbles-layer");
+  const el = layer.querySelector(`.bubble-box[data-bkey="${key}"]`);
+  const W = videoMeta.width || (bubbleLayout && bubbleLayout.width);
+  const H = videoMeta.height || (bubbleLayout && bubbleLayout.height);
+  if (!el || !W || !H || !box) return;
+  const [x0, y0, x1, y1] = box;
+  el.style.left = `${(x0 / W) * 100}%`;
+  el.style.top = `${(y0 / H) * 100}%`;
+  el.style.width = `${((x1 - x0) / W) * 100}%`;
+  el.style.height = `${((y1 - y0) / H) * 100}%`;
+  const edited = isBubbleEdited(key);
+  el.classList.toggle("edited", edited);
+  el.classList.toggle("selected", key === selectedBubbleKey);
+  const tag = el.querySelector(".drag-label");
+  if (tag) {
+    const kindTxt = el.dataset.kindLabel || "";
+    tag.textContent = `${kindTxt} ${x0},${y0}→${x1},${y1}${edited ? " *" : ""}`;
+  }
+}
+
+function addBoxForUnmatchedCue(segIndex, uIdx) {
+  if (!bubbleLayout) return;
+  const seg = bubbleLayout.segments.find((s) => s.index === segIndex);
+  if (!seg || !seg.unmatched_cues || !seg.unmatched_cues[uIdx]) return;
+  const cue = seg.unmatched_cues[uIdx];
+  const W = bubbleLayout.width || videoMeta.width || 960;
+  const H = bubbleLayout.height || videoMeta.height || 720;
+  const box = [Math.round(W * 0.25), Math.round(H * 0.35), Math.round(W * 0.75), Math.round(H * 0.48)];
+  const bi = `add_${seg.bubbles.length}`;
+  seg.bubbles.push({ bi, kind: cue.kind || "dialog", role: cue.role, text: cue.text, orig: box, box, added: true });
+  seg.unmatched_cues.splice(uIdx, 1);
+  bubbleOverrides.addedCount += 1;
+  selectedBubbleKey = `${seg.index}:${bi}`;
+  renderBubblesOverlay(true);
+  $("cmd-preview").textContent = buildCliString(collectPayload());
+}
+
+function renderSegPillsAndCues() {
+  if (!bubbleLayout) {
+    $("seg-pills").innerHTML = "";
+    $("seg-cues-list").innerHTML = "";
+    return;
+  }
+  const seg = getActiveSegment();
+  const pillsEl = $("seg-pills");
+  pillsEl.innerHTML = "";
+  for (const s of bubbleLayout.segments) {
+    const p = document.createElement("button");
+    p.type = "button";
+    p.className = `seg-pill${seg && seg.index === s.index ? " active" : ""}${s.mismatch ? " warn" : ""}`;
+    p.textContent = `#${s.index + 1} ${s.t0.toFixed(1)}s${s.mismatch ? " ⚠" : ""}`;
+    p.onclick = () => jumpToSegmentIndex(s.index);
+    pillsEl.appendChild(p);
+  }
+
+  const cuesEl = $("seg-cues-list");
+  cuesEl.innerHTML = "";
+  const listItems = [
+    { key: "title", kind: "title", label: "Tiêu đề", text: bubbleLayout.title.text },
+    ...(seg ? seg.bubbles.map((b) => ({
+      key: `${seg.index}:${b.bi}`,
+      kind: b.kind,
+      label: b.kind === "dialog" ? `Thoại${b.role ? " [" + b.role + "]" : ""}` : "Nhãn",
+      text: b.text,
+    })) : []),
+  ];
+  for (const it of listItems) {
+    const c = getBubbleCoords(it.key);
+    const row = document.createElement("div");
+    row.className = `cue-row${selectedBubbleKey === it.key ? " selected" : ""}`;
+    row.dataset.bkey = it.key;
+    row.innerHTML = `<span class="cue-row-main"><strong>${it.label}:</strong> </span><span class="cue-row-coords">${c ? c.join(" ") : ""}</span>`;
+    row.querySelector(".cue-row-main").appendChild(document.createTextNode(it.text.replace(/\n/g, " ")));
+    row.onclick = () => {
+      selectedBubbleKey = it.key;
+      renderBubblesOverlay(false);
+    };
+    cuesEl.appendChild(row);
+  }
+  if (seg && seg.unmatched_cues && seg.unmatched_cues.length) {
+    seg.unmatched_cues.forEach((uc, ui) => {
+      const row = document.createElement("div");
+      row.className = "cue-row unmatched";
+      const lbl = `⚠ Chưa khớp ô · Thoại${uc.role ? " [" + uc.role + "]" : ""}: `;
+      row.innerHTML = `<span class="cue-row-main"><strong>${lbl}</strong></span><button type="button" class="btn-sec">+ Tạo ô 4 góc</button>`;
+      row.querySelector(".cue-row-main").appendChild(document.createTextNode(uc.text));
+      row.querySelector("button").onclick = () => addBoxForUnmatchedCue(seg.index, ui);
+      cuesEl.appendChild(row);
+    });
+  }
+}
+
+function updateBubbleToolbar(rebuildLists = false) {
+  if (!bubbleLayout) {
+    $("seg-info").textContent = 'Chưa dàn bong bóng. Bấm "Tự động dàn bong bóng (4/5)".';
+    $("seg-pills").innerHTML = "";
+    $("seg-cues-list").innerHTML = "";
+    $("active-bubble-name").textContent = "Ô đang chọn (chưa chọn)";
+    $("active-bubble-coords").value = "";
+    return;
+  }
+  const seg = getActiveSegment();
+  const total = bubbleLayout.segments.length;
+  const mismatchCnt = bubbleLayout.segments.filter((s) => s.mismatch && !(s.unmatched_cues && s.unmatched_cues.length === 0 && s.bubbles.some((b) => b.added))).length;
+  const matchTag = mismatchCnt > 0 ? ` · ⚠ ${mismatchCnt} đoạn lệch ô/cue` : " · ✓ Khớp tất cả";
+  $("seg-info").textContent = seg
+    ? `Đoạn ${seg.index + 1}/${total} (${seg.t0.toFixed(2)}s – ${seg.t1.toFixed(2)}s) · ${seg.detected_boxes ?? seg.bubbles.length} ô / ${seg.speech_cues ?? seg.bubbles.length} cue thoại${matchTag}`
+    : `Ngoài đoạn thoại (${total} đoạn${matchTag})`;
+
+  if (rebuildLists) renderSegPillsAndCues();
+
+  const entry = findBubbleEntry(selectedBubbleKey);
+  const coords = entry ? getBubbleCoords(selectedBubbleKey) : null;
+  if (entry && coords) {
+    const tag = entry.kind === "title" ? "Tiêu đề" : (entry.kind === "dialog" ? `Thoại${entry.role ? " [" + entry.role + "]" : ""}` : "Nhãn");
+    $("active-bubble-name").textContent = `Đang chọn: ${tag} — "${entry.text.replace(/\n/g, " ")}"`;
+    $("active-bubble-coords").value = coords.join(" ");
+    const row = $("seg-cues-list").querySelector(`.cue-row[data-bkey="${selectedBubbleKey}"]`);
+    if (row) {
+      $("seg-cues-list").querySelectorAll(".cue-row").forEach((r) => r.classList.toggle("selected", r === row));
+      const cSpan = row.querySelector(".cue-row-coords");
+      if (cSpan) cSpan.textContent = coords.join(" ");
+    }
+  } else {
+    $("active-bubble-name").textContent = "Chọn một ô vuông trên video";
+    $("active-bubble-coords").value = "";
+  }
+  const editCnt = (bubbleOverrides.title_box ? 1 : 0) + Object.keys(bubbleOverrides.bubbles).length + bubbleOverrides.addedCount;
+  if (editCnt > 0) {
+    setMsg("bubble-msg", `Đã chỉnh/thêm ${editCnt} ô — sẽ áp dụng khi Chạy CLI.`, "ok");
+  } else if (bubbleLayout.warning) {
+    setMsg("bubble-msg", `Cảnh báo layout: ${bubbleLayout.warning} (kéo 4 góc để chỉnh)`, "err");
+  } else if (mismatchCnt > 0) {
+    setMsg("bubble-msg", `Có ${mismatchCnt} đoạn lệch ô/cue. Xem mục màu vàng rồi kéo 4 góc hoặc tạo ô mới.`, "err");
+  } else {
+    setMsg("bubble-msg", `Đã dàn 1 tiêu đề + ${total} đoạn. Kéo 4 góc từng ô để khớp vừa ý trước khi Chạy CLI.`, "ok");
+  }
+}
+
+function renderBubblesOverlay(forceRebuild = false) {
+  const bLayer = $("bubbles-layer");
+  if (activeBoxTarget() !== "bubbles" || !bubbleLayout || !videoMeta.width || !videoMeta.height) {
+    bLayer.classList.add("hidden");
+    return;
+  }
+  bLayer.classList.remove("hidden");
+  bLayer.classList.toggle("opaque", $("chk-opaque-preview").checked);
+  const seg = getActiveSegment();
+  const nextSegKey = seg ? String(seg.index) : "none";
+  const rebuild = forceRebuild || renderedSegKey !== nextSegKey;
+  if (rebuild) {
+    renderedSegKey = nextSegKey;
+    bLayer.innerHTML = "";
+    const items = [
+      { key: "title", kind: "title", kindLabel: "Tiêu đề", text: bubbleLayout.title.text },
+      ...(seg ? seg.bubbles.map((b) => ({
+        key: `${seg.index}:${b.bi}`,
+        kind: b.kind,
+        kindLabel: b.kind === "dialog" ? "Thoại" : "Nhãn",
+        text: b.text,
+      })) : []),
+    ];
+    if (!items.some((it) => it.key === selectedBubbleKey)) {
+      selectedBubbleKey = items.length > 1 ? items[1].key : "title";
+    }
+    for (const it of items) {
+      const box = getBubbleCoords(it.key);
+      if (!box) continue;
+      const div = document.createElement("div");
+      div.className = `bubble-box kind-${it.kind}`;
+      div.dataset.bkey = it.key;
+      div.dataset.kindLabel = it.kindLabel;
+      div.innerHTML = `<span class="drag-label"></span><div class="bubble-preview-text"></div>`
+        + `<div class="handle nw" data-h="nw"></div><div class="handle ne" data-h="ne"></div>`
+        + `<div class="handle sw" data-h="sw"></div><div class="handle se" data-h="se"></div>`;
+      div.querySelector(".bubble-preview-text").textContent = it.text;
+      bLayer.appendChild(div);
+      updateBubbleElementStyle(it.key, box);
+    }
+  } else {
+    bLayer.querySelectorAll(".bubble-box").forEach((el) => {
+      const k = el.dataset.bkey;
+      updateBubbleElementStyle(k, getBubbleCoords(k));
+    });
+  }
+  updateBubbleToolbar(rebuild);
+}
+
 function updateFrameTimeUi() {
   const vid = $("frame-video");
   const dur = Number.isFinite(vid.duration) ? vid.duration : (videoMeta.duration || 0);
@@ -160,6 +455,7 @@ function updateFrameTimeUi() {
   $("frame-time").max = String(Math.max(0.1, dur));
   $("frame-time").value = String(cur);
   $("frame-time-lbl").textContent = `${cur.toFixed(1)}s / ${dur.toFixed(1)}s`;
+  if (activeBoxTarget() === "bubbles" && bubbleLayout) renderBubblesOverlay(false);
 }
 
 function loadVideoFrame(quiet = false) {
@@ -186,6 +482,9 @@ function loadVideoFrame(quiet = false) {
     showErr(quiet ? "Chưa tìm thấy video trong thư mục." : "Không tải được video (kiểm tra đường dẫn hoặc chạy lại: python -m meme_sub.web).");
   };
   if (vid.dataset.baseSrc !== nextSrc) {
+    bubbleLayout = null;
+    bubbleOverrides = { title_box: null, bubbles: {}, addedCount: 0 };
+    renderedSegKey = null;
     vid.dataset.baseSrc = nextSrc;
     vid.src = `${nextSrc}&v=${Date.now()}`;
     vid.load();
@@ -442,17 +741,97 @@ $("frame-time").addEventListener("input", () => {
   const t = Number($("frame-time").value);
   if (vid.readyState >= 1) vid.currentTime = t;
   $("frame-time-lbl").textContent = `${t.toFixed(1)}s / ${Number(videoMeta.duration).toFixed(1)}s`;
+  if (activeBoxTarget() === "bubbles" && bubbleLayout) renderBubblesOverlay(false);
 });
+
+async function analyzeBubblesForUi(scrollToEditor = false) {
+  const btn = $("btn-analyze-bubbles");
+  const barBtn = $("btn-preview-bubbles-bar");
+  btn.disabled = true;
+  barBtn.disabled = true;
+  setMsg("bubble-msg", "Đang phân tích & dàn bong bóng tự động (4/5)...", "");
+  document.querySelector('input[name="box_target"][value="bubbles"]').checked = true;
+  syncUi();
+  if (scrollToEditor) $("box-editor-card").scrollIntoView({ behavior: "smooth", block: "start" });
+  try {
+    const data = await postJson("/api/analyze-bubbles", collectPayload());
+    bubbleLayout = data;
+    bubbleOverrides = { title_box: null, bubbles: {}, addedCount: 0 };
+    renderedSegKey = null;
+    selectedBubbleKey = (data.segments && data.segments[0] && data.segments[0].bubbles[0])
+      ? `${data.segments[0].index}:${data.segments[0].bubbles[0].bi}`
+      : "title";
+    if (!videoMeta.width) loadVideoFrame(true);
+    renderBubblesOverlay(true);
+    syncUi();
+  } catch (err) {
+    setMsg("bubble-msg", err.message, "err");
+  } finally {
+    const dis = getMode() === "skip_a";
+    btn.disabled = dis;
+    barBtn.disabled = dis;
+  }
+}
+
+$("btn-analyze-bubbles").addEventListener("click", () => analyzeBubblesForUi(false));
+$("btn-preview-bubbles-bar").addEventListener("click", () => analyzeBubblesForUi(true));
+$("chk-opaque-preview").addEventListener("change", () => renderBubblesOverlay(false));
+
+function jumpToSegmentIndex(idx) {
+  if (!bubbleLayout || !bubbleLayout.segments || !bubbleLayout.segments.length) return;
+  const segs = bubbleLayout.segments;
+  const clamped = Math.max(0, Math.min(segs.length - 1, idx));
+  const target = segs[clamped];
+  const vid = $("frame-video");
+  vid.pause();
+  const seekT = Math.min(target.t1, target.t0 + 0.05) + (bubbleLayout.trim_sec || 0);
+  if (vid.readyState >= 1) vid.currentTime = seekT;
+  selectedBubbleKey = target.bubbles[0] ? `${target.index}:${target.bubbles[0].bi}` : "title";
+  renderBubblesOverlay(true);
+}
+
+function jumpSegment(delta) {
+  if (!bubbleLayout || !bubbleLayout.segments || !bubbleLayout.segments.length) return;
+  const cur = getActiveSegment();
+  jumpToSegmentIndex(cur ? cur.index + delta : 0);
+}
+
+$("btn-seg-prev").addEventListener("click", () => jumpSegment(-1));
+$("btn-seg-next").addEventListener("click", () => jumpSegment(1));
+
+function resetSelectedBubble() {
+  if (!bubbleLayout) return;
+  if (selectedBubbleKey === "title") bubbleOverrides.title_box = null;
+  else delete bubbleOverrides.bubbles[selectedBubbleKey];
+  renderBubblesOverlay(false);
+  syncUi();
+}
+
+$("btn-bubble-reset-one").addEventListener("click", resetSelectedBubble);
+$("btn-bubble-reset-all").addEventListener("click", () => {
+  bubbleOverrides = { title_box: null, bubbles: {}, addedCount: 0 };
+  analyzeBubblesForUi(false);
+});
+$("active-bubble-coords").addEventListener("change", () => {
+  if (!bubbleLayout || !selectedBubbleKey) return;
+  const coords = parseBoxValue($("active-bubble-coords").value);
+  if (coords) setBubbleCoords(selectedBubbleKey, ...coords);
+});
+
 $("btn-default-box").addEventListener("click", () => {
   const W = videoMeta.width || 960;
   const H = videoMeta.height || 720;
   if (activeBoxTarget() === "lyric_box") {
     setBoxCoords(W * 0.34, 92 * H / 720, W * 0.66, 162 * H / 720);
-  } else {
+  } else if (activeBoxTarget() === "box") {
     setBoxCoords(10, 10, W * 0.28, 100 * H / 720);
   }
 });
 $("btn-clear-box").addEventListener("click", () => {
+  if (activeBoxTarget() === "bubbles") {
+    resetSelectedBubble();
+    return;
+  }
   $(activeBoxTarget()).value = "";
   syncUi();
 });
@@ -460,16 +839,30 @@ $("btn-clear-box").addEventListener("click", () => {
 $("frame-stage").addEventListener("pointerdown", (e) => {
   if (!videoMeta.width || !videoMeta.height) return;
   const rect = $("frame-stage").getBoundingClientRect();
+  const targetMode = activeBoxTarget();
+  if (targetMode === "bubbles") {
+    const bEl = e.target.closest(".bubble-box");
+    if (!bEl) return;
+    const key = bEl.dataset.bkey;
+    selectedBubbleKey = key;
+    const cur = getBubbleCoords(key);
+    if (!cur) return;
+    const h = e.target.dataset && e.target.dataset.h;
+    dragState = { mode: "bubbles", key, kind: h || "move", startX: e.clientX, startY: e.clientY, orig: cur, rect };
+    renderBubblesOverlay(false);
+    e.preventDefault();
+    return;
+  }
   const px = ((e.clientX - rect.left) / rect.width) * videoMeta.width;
   const py = ((e.clientY - rect.top) / rect.height) * videoMeta.height;
   const h = e.target.dataset && e.target.dataset.h;
-  const cur = parseBoxValue($(activeBoxTarget()).value);
+  const cur = parseBoxValue($(targetMode).value);
   if (h && cur) {
-    dragState = { kind: h, startX: e.clientX, startY: e.clientY, orig: cur, rect };
+    dragState = { mode: "erase", kind: h, startX: e.clientX, startY: e.clientY, orig: cur, rect };
   } else if (e.target.closest("#drag-box") && cur) {
-    dragState = { kind: "move", startX: e.clientX, startY: e.clientY, orig: cur, rect };
+    dragState = { mode: "erase", kind: "move", startX: e.clientX, startY: e.clientY, orig: cur, rect };
   } else {
-    dragState = { kind: "draw", originX: px, originY: py, rect };
+    dragState = { mode: "erase", kind: "draw", originX: px, originY: py, rect };
     setBoxCoords(px, py, px + 16, py + 16);
   }
   e.preventDefault();
@@ -478,10 +871,14 @@ $("frame-stage").addEventListener("pointerdown", (e) => {
 window.addEventListener("pointermove", (e) => {
   if (!dragState) return;
   const { rect } = dragState;
+  const applyBox = (x0, y0, x1, y1) => {
+    if (dragState.mode === "bubbles") setBubbleCoords(dragState.key, x0, y0, x1, y1);
+    else setBoxCoords(x0, y0, x1, y1);
+  };
   if (dragState.kind === "draw") {
     const px = ((e.clientX - rect.left) / rect.width) * videoMeta.width;
     const py = ((e.clientY - rect.top) / rect.height) * videoMeta.height;
-    setBoxCoords(Math.min(dragState.originX, px), Math.min(dragState.originY, py), Math.max(dragState.originX, px), Math.max(dragState.originY, py));
+    applyBox(Math.min(dragState.originX, px), Math.min(dragState.originY, py), Math.max(dragState.originX, px), Math.max(dragState.originY, py));
     return;
   }
   const dx = ((e.clientX - dragState.startX) / rect.width) * videoMeta.width;
@@ -491,13 +888,13 @@ window.addEventListener("pointermove", (e) => {
     const w = x1 - x0, h = y1 - y0;
     x0 = Math.max(0, Math.min(videoMeta.width - w, x0 + dx));
     y0 = Math.max(0, Math.min(videoMeta.height - h, y0 + dy));
-    setBoxCoords(x0, y0, x0 + w, y0 + h);
+    applyBox(x0, y0, x0 + w, y0 + h);
   } else {
     if (dragState.kind.includes("w")) x0 = Math.min(x1 - 16, x0 + dx);
     if (dragState.kind.includes("e")) x1 = Math.max(x0 + 16, x1 + dx);
     if (dragState.kind.includes("n")) y0 = Math.min(y1 - 16, y0 + dy);
     if (dragState.kind.includes("s")) y1 = Math.max(y0 + 16, y1 + dy);
-    setBoxCoords(x0, y0, x1, y1);
+    applyBox(x0, y0, x1, y1);
   }
 });
 

@@ -190,6 +190,36 @@ def _assert_box_bounds(
     )
 
 
+def fit_text_in_box(
+    draw: ImageDraw.ImageDraw,
+    text: str,
+    box: tuple[int, int, int, int],
+    font_path: str,
+    start_pt: int,
+    min_pt: int,
+    pad_x: int,
+    pad_y: int,
+    s_scale: float,
+    max_lines: int = 4,
+    allow_wrap: bool = True,
+) -> tuple[str, ImageFont.FreeTypeFont]:
+    """Wrap and shrink font from start_pt down to min_pt so text fits inside user-adjusted box."""
+    max_tw = max(16, (box[2] - box[0]) - 2 * pad_x)
+    max_th = max(12, (box[3] - box[1]) - 2 * pad_y)
+    gap = max(2, int(round(4 * s_scale)))
+    sizes = [pt for pt in (start_pt, 22, 20, 19, 18, 16, 14, min_pt) if min_pt <= pt <= start_pt]
+    sizes = list(dict.fromkeys(sizes)) or [min_pt]
+    best = (text, ImageFont.truetype(font_path, max(10, int(round(sizes[-1] * s_scale)))))
+    for pt in sizes:
+        font = ImageFont.truetype(font_path, max(10, int(round(pt * s_scale))))
+        cand = wrap_text(draw, text, font, max_w=max_tw, max_lines=max_lines) if allow_wrap else text
+        tw, th, _, _ = measure_multiline(draw, cand, font, gap)
+        best = (cand, font)
+        if tw <= max_tw and th <= max_th:
+            return best
+    return best
+
+
 def verify_layout(
     title_orig: tuple[int, int, int, int],
     title_box: tuple[int, int, int, int],
@@ -197,21 +227,37 @@ def verify_layout(
     W: int,
     H: int,
     s_scale: float,
+    skip_title: bool = False,
+    skip_bubbles: set[tuple[int, int]] | None = None,
 ) -> None:
     req_pad = max(3, int(round(6 * s_scale)))
     title_edge = max(2, int(round(4 * s_scale)))
     edge = max(4, int(round(8 * s_scale)))
     lyric_floor = int(165 * s_scale)
-    _assert_box_bounds(title_box, title_orig, req_pad, title_edge, W, H, "Title", centered=True)
+    if skip_title:
+        assert 0 <= title_box[0] < title_box[2] < W and 0 <= title_box[1] < title_box[3] < H, (
+            f"Title: box {title_box} out of frame {W}x{H}"
+        )
+    else:
+        _assert_box_bounds(title_box, title_orig, req_pad, title_edge, W, H, "Title", centered=True)
 
-    for s, e, _, bubbles in seg_layouts:
+    skipped = skip_bubbles or set()
+    for seg_i, (s, e, _, bubbles) in enumerate(seg_layouts):
         boxes = [title_box] + [b[2] for b in bubbles]
-        for kind, orig, box, text, _, _ in bubbles:
-            _assert_box_bounds(box, orig, req_pad, edge, W, H, f"Frames {s}-{e} '{text}'")
+        overridden = [skip_title] + [(seg_i, bi) in skipped for bi in range(len(bubbles))]
+        for bi, (kind, orig, box, text, _, _) in enumerate(bubbles):
             bx0, by0, bx1, by1 = box
+            if (seg_i, bi) in skipped:
+                assert 0 <= bx0 < bx1 < W and 0 <= by0 < by1 < H, (
+                    f"Frames {s}-{e} '{text}': box {box} out of frame {W}x{H}"
+                )
+                continue
+            _assert_box_bounds(box, orig, req_pad, edge, W, H, f"Frames {s}-{e} '{text}'")
             if kind == "dialog":
                 assert len(text.split("\n")) <= 3, f"Frames {s}-{e} '{text}' exceeds 3 lines"
                 assert by0 >= lyric_floor, f"Frames {s}-{e} '{text}' encroaches lyric band y<{lyric_floor}"
         for i in range(len(boxes)):
             for j in range(i + 1, len(boxes)):
+                if overridden[i] or overridden[j]:
+                    continue
                 assert not _overlaps(boxes[i], boxes[j]), f"Frames {s}-{e} bubble overlap: {boxes[i]} vs {boxes[j]}"

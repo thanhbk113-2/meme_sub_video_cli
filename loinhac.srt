@@ -1,31 +1,43 @@
 1
-00:00:00,700 --> 00:00:03,950
-Xin mưa ngừng rơi cho vơi nỗi buồn
+00:00:00,000 --> 00:00:03,350
+Ngày chia tay trời buồn cũng đổ mưa
 
 2
-00:00:04,050 --> 00:00:07,250
-Em chẳng muốn khóc nhưng lệ cứ tuôn
+00:00:03,350 --> 00:00:06,700
+Nỗi đau thêm lớn khi biết anh dối lừa
 
 3
-00:00:07,350 --> 00:00:10,600
-Em có bàn tay để nắm tất cả
+00:00:06,700 --> 00:00:10,200
+Yêu anh thật nhiều em cũng chỉ là người đứng che ô
 
 4
-00:00:10,650 --> 00:00:14,000
-Nhưng không thể nắm được bàn tay anh
+00:00:10,200 --> 00:00:13,200
+Một đoạn đường ngắn khi mưa anh cần
 
 5
-00:00:14,100 --> 00:00:17,350
-Giấc mơ hôm qua giờ đã khép lại
+00:00:13,400 --> 00:00:16,800
+Xin mưa ngừng rơi cho vơi nỗi buồn
 
 6
-00:00:17,400 --> 00:00:20,700
-Ta chung đường đi không chung lối về
+00:00:16,850 --> 00:00:20,200
+Em chẳng muốn khóc nhưng lệ cứ tuôn
 
 7
-00:00:20,750 --> 00:00:24,100
-Từ hai người dưng cho nhau hạnh phúc
+00:00:20,250 --> 00:00:23,650
+Em có bàn tay để nắm tất cả
 
 8
-00:00:24,150 --> 00:00:28,300
-Nhưng giờ kết thúc chỉ mình em đau
+00:00:23,700 --> 00:00:27,050
+Nhưng không thể nắm được bàn tay anh
+
+9
+00:00:27,100 --> 00:00:30,450
+Giấc mơ hôm qua giờ đã khép lại
+
+10
+00:00:30,500 --> 00:00:33,850
+Ta chung đường đi không chung lối về
+
+11
+00:00:33,900 --> 00:00:36,200
+Từ hai người dưng cho nhau

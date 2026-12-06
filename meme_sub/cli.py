@@ -21,7 +21,7 @@ from .detector import (
     track_moving_bubbles,
     write_dialog_srt,
 )
-from .layout import layout_segment, verify_layout
+from .layout import compute_bubble_box, fit_text_in_box, layout_segment, measure_multiline, verify_layout
 from .logo_clean import clean_logo_dir, detect_logo_box
 from .lyric_erase import count_lyric_pixels, erase_frame_lyrics, find_clean_refs
 from .probe import (
@@ -54,16 +54,21 @@ from .renderer import (
 )
 
 
-def resolve_inputs(args) -> dict:
+def resolve_inputs(args, exit_on_error: bool = True) -> dict:
+    def _fail(msg: str):
+        if exit_on_error:
+            sys.exit(msg)
+        raise FileNotFoundError(msg)
+
     d = os.path.abspath(args.dir)
     video = args.video or os.path.join(d, "videodich.mp4")
     if not os.path.isfile(video):
-        sys.exit(f"Missing input video: {video}")
+        _fail(f"Missing input video: {video}")
     dich = args.dich or (os.path.join(d, "dich.srt") if os.path.isfile(os.path.join(d, "dich.srt")) else None)
     if not args.skip_a and not dich:
-        sys.exit("Missing required dich.srt (pass --dich <file> or --skip-a to skip dialogue bubbles).")
+        _fail("Missing required dich.srt (pass --dich <file> or --skip-a to skip dialogue bubbles).")
     if dich and not os.path.isfile(dich):
-        sys.exit(f"Missing dich.srt: {dich}")
+        _fail(f"Missing dich.srt: {dich}")
     if getattr(args, "only_a", False):
         loinhac, mp3 = None, None
     else:
@@ -170,6 +175,307 @@ def _save_json(path: str, data: dict) -> None:
         pass
 
 
+def _prepare_frames_and_scenes(video_path: str, meta: dict, trim_sec: float, work: str, quiet: bool = False):
+    W, H, fps = meta["width"], meta["height"], meta["fps"]
+    try:
+        cache_mb = float(os.environ.get("MEME_SUB_FRAME_CACHE_MB", "2048"))
+    except ValueError:
+        cache_mb = 2048.0
+    est_bytes = int(meta["nb_frames"]) * W * H * 3
+    cacheable = cache_mb > 0 and est_bytes <= cache_mb * 1024 * 1024
+    raw_dir = frame_cache_dir(video_path, trim_sec) if cacheable else os.path.join(work, "raw")
+    if cacheable:
+        try:
+            os.makedirs(raw_dir, exist_ok=True)
+        except OSError:
+            cacheable, raw_dir = False, os.path.join(work, "raw")
+    analysis_path = os.path.join(raw_dir, "analysis.json")
+    cached = _read_json(analysis_path) if cacheable else {}
+
+    if not quiet:
+        print(f"[1/5] Tách khung ({meta['nb_frames']}f) & dò cảnh...", flush=True)
+    n_frames = frames_ready(raw_dir, video_path, trim_sec) if cacheable else 0
+    if n_frames:
+        if not quiet:
+            print(f"      -> dùng cache {raw_dir}", flush=True)
+    else:
+        n_frames = extract_frames(video_path, raw_dir, trim_sec)
+    if cacheable:
+        prune_frame_cache(video_path, keep=2)
+    scenes = cached.get("scenes") or split_scenes(raw_dir, n_frames)
+    loops = cached["loops"] if "loops" in cached else detect_loops(raw_dir, scenes)
+    capcut = cached["capcut"] if "capcut" in cached else has_capcut_endcard(raw_dir, scenes, fps)
+    if not quiet:
+        print(f"      -> {n_frames}f, {len(scenes)} cảnh, capcut={capcut}", flush=True)
+    return raw_dir, n_frames, scenes, loops, capcut, cacheable, analysis_path, cached
+
+
+def _match_step_a(
+    src_dir: str,
+    H: int,
+    fps: float,
+    n_frames: int,
+    scenes: list[tuple[int, int]],
+    capcut: bool,
+    schedule: list[int],
+    extended: bool,
+    dich_path: str,
+    trim_sec: float,
+    labels_str: str | None,
+    diag: list | None = None,
+    diag_unmatched: list | None = None,
+):
+    title_cue, dialog_cues = parse_dialog_srt(dich_path)
+    if trim_sec > 0:
+        dialog_cues = shift_cues(dialog_cues, trim_sec)
+    subsegments = split_subsegments(src_dir, scenes, H)
+    capcut_frames = (scenes[-1][1] - scenes[-1][0] + 1) if capcut else 0
+    main_n = n_frames - capcut_frames
+    main_dur = main_n / fps
+    ext_subs = []
+    if not extended:
+        ext_subs = [(s, e, s, e, si) for s, e, si in subsegments]
+    else:
+        main_subs = [(s, e, si) for s, e, si in subsegments if e <= main_n]
+        pos = 0
+        loop_n = len(schedule) - capcut_frames
+        while pos < loop_n:
+            for ms, me, si in main_subs:
+                if pos >= loop_n:
+                    break
+                span = min(me - ms + 1, loop_n - pos)
+                ext_subs.append((pos + 1, pos + span, ms, ms + span - 1, si))
+                pos += span
+        if capcut_frames > 0:
+            ext_subs.append((loop_n + 1, len(schedule), main_n + 1, n_frames, len(scenes) - 1))
+
+    extra_labels = [x.strip() for x in labels_str.split(",") if x.strip()] if labels_str else None
+    matched = match_cues_to_subsegments(
+        subsegments, src_dir, H, fps, dialog_cues, main_dur,
+        total_subsegments=ext_subs if extended else None,
+        extra_labels=extra_labels,
+        diag=diag,
+        diag_unmatched=diag_unmatched,
+    )
+    return title_cue, matched
+
+
+def _layout_step_a(src_dir: str, W: int, H: int, s_scale: float, title_cue, matched):
+    from PIL import ImageDraw
+
+    title_orig = detect_title_box(src_dir, H, W)
+    dummy = Image.new("RGBA", (W, H))
+    ddraw = ImageDraw.Draw(dummy)
+    f_title = ImageFont.truetype(FONT_UI_BOLD, max(14, int(round(25 * s_scale))))
+    title_box = compute_bubble_box(ddraw, "title", title_orig, title_cue[2], f_title, W, H, s_scale)
+    seg_layouts = [(s, e, si, layout_segment(ddraw, items, W, H, s_scale)) for s, e, si, items in matched]
+    return title_orig, title_box, f_title, ddraw, seg_layouts
+
+
+def _clamp_box(raw, W: int, H: int) -> tuple[int, int, int, int]:
+    x0 = max(0, min(W - 16, int(round(raw[0]))))
+    y0 = max(0, min(H - 16, int(round(raw[1]))))
+    x1 = max(x0 + 16, min(W - 1, int(round(raw[2]))))
+    y1 = max(y0 + 16, min(H - 1, int(round(raw[3]))))
+    return (x0, y0, x1, y1)
+
+
+def _apply_layout_overrides(
+    layout_json_path: str,
+    title_text: str,
+    title_box: tuple[int, int, int, int],
+    f_title: ImageFont.FreeTypeFont,
+    seg_layouts: list,
+    ddraw,
+    W: int,
+    H: int,
+    s_scale: float,
+) -> tuple[str, tuple[int, int, int, int], ImageFont.FreeTypeFont, bool, set[tuple[int, int]]]:
+    with open(layout_json_path, encoding="utf-8") as f:
+        data = json.load(f)
+    if not isinstance(data, dict):
+        raise ValueError("layout-json must contain a JSON object")
+
+    skip_title = False
+    raw_title = data.get("title_box")
+    if isinstance(raw_title, (list, tuple)) and len(raw_title) == 4:
+        title_box = _clamp_box(raw_title, W, H)
+        skip_title = True
+        pad_x = int(round(14 * s_scale))
+        pad_y = int(round(9 * s_scale))
+        gap = max(2, int(round(4 * s_scale)))
+        tw, th, _, _ = measure_multiline(ddraw, title_text, f_title, gap)
+        if tw > (title_box[2] - title_box[0]) - 2 * pad_x or th > (title_box[3] - title_box[1]) - 2 * pad_y:
+            title_text, f_title = fit_text_in_box(
+                ddraw, title_text.replace("\n", " "), title_box, FONT_UI_BOLD, 25, 12, pad_x, pad_y, s_scale, max_lines=4
+            )
+
+    skip_bubbles: set[tuple[int, int]] = set()
+    raw_bubbles = data.get("bubbles")
+    if isinstance(raw_bubbles, dict):
+        for key, raw_box in raw_bubbles.items():
+            if not (isinstance(raw_box, (list, tuple)) and len(raw_box) == 4):
+                continue
+            parts = str(key).split(":", 1)
+            if len(parts) != 2:
+                continue
+            try:
+                seg_i, bi = int(parts[0]), int(parts[1])
+            except ValueError:
+                continue
+            if not (0 <= seg_i < len(seg_layouts)) or not (0 <= bi < len(seg_layouts[seg_i][3])):
+                continue
+            kind, orig, _, txt, _, role = seg_layouts[seg_i][3][bi]
+            new_box = _clamp_box(raw_box, W, H)
+            pad_x = int(round((14 if kind == "dialog" else 12) * s_scale))
+            pad_y = int(round((9 if kind == "dialog" else 6) * s_scale))
+            clean_txt = txt.replace("\n", " ") if kind == "dialog" else txt
+            new_txt, new_font = fit_text_in_box(
+                ddraw, clean_txt, new_box, FONT_UI_BOLD, 22, 12, pad_x, pad_y, s_scale,
+                max_lines=4 if kind == "dialog" else 2,
+                allow_wrap=(kind == "dialog"),
+            )
+            seg_layouts[seg_i][3][bi] = (kind, orig, new_box, new_txt, new_font, role)
+            skip_bubbles.add((seg_i, bi))
+    raw_added = data.get("added_bubbles")
+    if isinstance(raw_added, dict):
+        for seg_key, entries in raw_added.items():
+            try:
+                seg_i = int(seg_key)
+            except ValueError:
+                continue
+            if not (0 <= seg_i < len(seg_layouts)) or not isinstance(entries, list):
+                continue
+            for entry in entries:
+                if not isinstance(entry, dict) or not isinstance(entry.get("box"), (list, tuple)) or len(entry["box"]) != 4:
+                    continue
+                kind = entry.get("kind") if entry.get("kind") in ("dialog", "label") else "dialog"
+                txt = str(entry.get("text") or "").strip()
+                if not txt:
+                    continue
+                role = entry.get("role")
+                new_box = _clamp_box(entry["box"], W, H)
+                pad_x = int(round((14 if kind == "dialog" else 12) * s_scale))
+                pad_y = int(round((9 if kind == "dialog" else 6) * s_scale))
+                new_txt, new_font = fit_text_in_box(
+                    ddraw, txt.replace("\n", " "), new_box, FONT_UI_BOLD, 22, 12, pad_x, pad_y, s_scale,
+                    max_lines=4 if kind == "dialog" else 2,
+                    allow_wrap=(kind == "dialog"),
+                )
+                bi = len(seg_layouts[seg_i][3])
+                seg_layouts[seg_i][3].append((kind, new_box, new_box, new_txt, new_font, role))
+                skip_bubbles.add((seg_i, bi))
+    return title_text, title_box, f_title, skip_title, skip_bubbles
+
+
+def analyze_step_a_for_ui(payload: dict) -> dict:
+    """Run Step 1/5 + Step 4/5 auto-layout and return editable boxes for the Web UI."""
+    from types import SimpleNamespace
+
+    mode = payload.get("mode", "full")
+    if mode == "skip_a":
+        raise ValueError("Chế độ --skip-a không dùng Bước A.")
+    work_dir = os.path.abspath((payload.get("dir") or ".").strip() or ".")
+    only_a = mode == "only_a"
+    skip_mp3 = bool(payload.get("skip_mp3")) and not only_a
+
+    def _in_work(raw: str | None) -> str | None:
+        v = (raw or "").strip()
+        if not v:
+            return None
+        return v if os.path.isabs(v) else os.path.join(work_dir, v)
+
+    args = SimpleNamespace(
+        dir=work_dir,
+        video=_in_work(payload.get("video")),
+        dich=_in_work(payload.get("dich")),
+        loinhac=_in_work(payload.get("loinhac")),
+        mp3=_in_work(payload.get("mp3")),
+        skip_a=False,
+        only_a=only_a,
+        skip_mp3=skip_mp3,
+        loop_mode=payload.get("loop_mode", "extend"),
+        labels=(payload.get("labels") or "").strip() or None,
+        sync=bool(payload.get("sync")) and not only_a and not skip_mp3,
+    )
+    inp = resolve_inputs(args, exit_on_error=False)
+    meta = probe_media(inp["video"])
+    W, H, fps = meta["width"], meta["height"], meta["fps"]
+    s_scale = H / 720.0
+    trim_sec = 0.0
+    if args.sync and inp["mp3"]:
+        mp3_dur = probe_duration(inp["mp3"])
+        if mp3_dur > 0 and meta["duration"] > mp3_dur + (1.0 / fps):
+            trim_sec = meta["duration"] - mp3_dur
+
+    work = tempfile.mkdtemp(prefix="meme_sub_ui_")
+    try:
+        raw_dir, n_frames, scenes, _, capcut, _, _, _ = _prepare_frames_and_scenes(
+            inp["video"], meta, trim_sec, work, quiet=True
+        )
+        lyrics = parse_lyric_srt(inp["loinhac"]) if inp["loinhac"] else []
+        if trim_sec > 0 and lyrics:
+            lyrics = shift_cues(lyrics, trim_sec)
+        schedule, _, _ = compute_schedule(n_frames, fps, scenes, capcut, lyrics, inp["mp3"], args.loop_mode)
+        extended = len(schedule) > n_frames
+
+        diag: list[tuple[int, int, int, int, int]] = []
+        diag_unmatched: list[list[dict]] = []
+        title_cue, matched = _match_step_a(
+            raw_dir, H, fps, n_frames, scenes, capcut, schedule, extended,
+            inp["dich"], trim_sec, args.labels, diag=diag, diag_unmatched=diag_unmatched,
+        )
+        title_orig, title_box, _, _, seg_layouts = _layout_step_a(raw_dir, W, H, s_scale, title_cue, matched)
+        warning = None
+        try:
+            verify_layout(title_orig, title_box, seg_layouts, W, H, s_scale)
+        except AssertionError as exc:
+            warning = str(exc)
+
+        segments = []
+        for idx, (s, e, _, bbls) in enumerate(seg_layouts):
+            _, _, nb, nc, nl = diag[idx] if idx < len(diag) else (0, 0, 0, 0, 0)
+            unmatched = diag_unmatched[idx] if idx < len(diag_unmatched) else []
+            segments.append({
+                "index": idx,
+                "s": int(s),
+                "e": int(e),
+                "t0": round((s - 1) / fps, 3),
+                "t1": round(e / fps, 3),
+                "detected_boxes": int(nb),
+                "speech_cues": int(nc),
+                "label_cues": int(nl),
+                "mismatch": bool(nb != nc),
+                "unmatched_cues": unmatched,
+                "bubbles": [
+                    {
+                        "bi": bi,
+                        "kind": kind,
+                        "orig": [int(v) for v in orig],
+                        "box": [int(v) for v in box],
+                        "text": txt,
+                        "role": role,
+                    }
+                    for bi, (kind, orig, box, txt, _, role) in enumerate(bbls)
+                ],
+            })
+        return {
+            "width": W,
+            "height": H,
+            "fps": round(fps, 3),
+            "trim_sec": round(trim_sec, 3),
+            "title": {
+                "text": title_cue[2],
+                "orig": [int(v) for v in title_orig],
+                "box": [int(v) for v in title_box],
+            },
+            "segments": segments,
+            "warning": warning,
+        }
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def _render_frame(ctx: dict, out_i: int) -> tuple[np.ndarray, int, bool]:
     """Render one output frame: erase lyrics, numpy-blend overlays, then resize/pad."""
     orig_i = ctx["schedule"][out_i - 1]
@@ -227,6 +533,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--box", nargs=4, type=int, default=None, metavar=("X0", "Y0", "X1", "Y1"), help="Manual logo box for Step E.")
     ap.add_argument("--lyric-box", nargs=4, type=int, default=None, metavar=("X0", "Y0", "X1", "Y1"), help="Manual lyric erase box for Step C.")
     ap.add_argument("--labels", default=None, help="Comma-separated labels for leftover yellow name tags left->right.")
+    ap.add_argument("--layout-json", default=None, help="JSON file overriding auto-laid-out title/bubble boxes.")
     ap.add_argument("--preview-only", action="store_true", help="Save sample preview PNGs instead of encoding MP4.")
     ap.add_argument("--dry-run", action="store_true", help="Print per-subsegment white-box vs SRT-cue counts, then stop.")
     ap.add_argument("--sync", action="store_true", help="Trim the video head so its length matches the MP3 (extend when shorter).")
@@ -255,33 +562,9 @@ def main(argv: list[str] | None = None) -> None:
 
     work = tempfile.mkdtemp(prefix="meme_sub_")
     try:
-        try:
-            cache_mb = float(os.environ.get("MEME_SUB_FRAME_CACHE_MB", "2048"))
-        except ValueError:
-            cache_mb = 2048.0
-        est_bytes = int(meta["nb_frames"]) * W * H * 3
-        cacheable = cache_mb > 0 and est_bytes <= cache_mb * 1024 * 1024
-        raw_dir = frame_cache_dir(inp["video"], trim_sec) if cacheable else os.path.join(work, "raw")
-        if cacheable:
-            try:
-                os.makedirs(raw_dir, exist_ok=True)
-            except OSError:
-                cacheable, raw_dir = False, os.path.join(work, "raw")
-        analysis_path = os.path.join(raw_dir, "analysis.json")
-        cached = _read_json(analysis_path) if cacheable else {}
-
-        print(f"[1/5] Tách khung ({meta['nb_frames']}f) & dò cảnh...", flush=True)
-        n_frames = frames_ready(raw_dir, inp["video"], trim_sec) if cacheable else 0
-        if n_frames:
-            print(f"      -> dùng cache {raw_dir}", flush=True)
-        else:
-            n_frames = extract_frames(inp["video"], raw_dir, trim_sec)
-        if cacheable:
-            prune_frame_cache(inp["video"], keep=2)
-        scenes = cached.get("scenes") or split_scenes(raw_dir, n_frames)
-        loops = cached["loops"] if "loops" in cached else detect_loops(raw_dir, scenes)
-        capcut = cached["capcut"] if "capcut" in cached else has_capcut_endcard(raw_dir, scenes, fps)
-        print(f"      -> {n_frames}f, {len(scenes)} cảnh, capcut={capcut}", flush=True)
+        raw_dir, n_frames, scenes, loops, capcut, cacheable, analysis_path, cached = _prepare_frames_and_scenes(
+            inp["video"], meta, trim_sec, work, quiet=False
+        )
 
         # Step E: Bilibili / static corner overlay
         src_dir = raw_dir
@@ -357,38 +640,9 @@ def main(argv: list[str] | None = None) -> None:
         match_diag: list[tuple[int, int, int, int, int]] = []
         if do_a:
             print("[4/5] Bước A/B: Khớp thoại & dàn bong bóng...", flush=True)
-            title_cue, dialog_cues = parse_dialog_srt(inp["dich"])
-            if trim_sec > 0:
-                dialog_cues = shift_cues(dialog_cues, trim_sec)
-            subsegments = split_subsegments(src_dir, scenes, H)
-            capcut_frames = (scenes[-1][1] - scenes[-1][0] + 1) if capcut else 0
-            main_n = n_frames - capcut_frames
-            main_dur = main_n / fps
-            # Build extended subsegment schedule aligned with `schedule`
-            ext_subs = []
-            if not extended:
-                ext_subs = [(s, e, s, e, si) for s, e, si in subsegments]
-            else:
-                # Tile main subsegments across extended loop
-                main_subs = [(s, e, si) for s, e, si in subsegments if e <= main_n]
-                pos = 0
-                loop_n = len(schedule) - capcut_frames
-                while pos < loop_n:
-                    for ms, me, si in main_subs:
-                        if pos >= loop_n:
-                            break
-                        span = min(me - ms + 1, loop_n - pos)
-                        ext_subs.append((pos + 1, pos + span, ms, ms + span - 1, si))
-                        pos += span
-                if capcut_frames > 0:
-                    ext_subs.append((loop_n + 1, len(schedule), main_n + 1, n_frames, len(scenes) - 1))
-
-            extra_labels = [x.strip() for x in args.labels.split(",") if x.strip()] if args.labels else None
-            matched = match_cues_to_subsegments(
-                subsegments, src_dir, H, fps, dialog_cues, main_dur,
-                total_subsegments=ext_subs if extended else None,
-                extra_labels=extra_labels,
-                diag=match_diag,
+            title_cue, matched = _match_step_a(
+                src_dir, H, fps, n_frames, scenes, capcut, schedule, extended,
+                inp["dich"], trim_sec, args.labels, diag=match_diag,
             )
             if args.dry_run:
                 from .detector import fmt_srt_time
@@ -470,19 +724,21 @@ def main(argv: list[str] | None = None) -> None:
                         )
                     i = j + 1
                 return
-            title_orig = detect_title_box(src_dir, H, W)
-            from PIL import ImageDraw
-            dummy = Image.new("RGBA", (W, H))
-            ddraw = ImageDraw.Draw(dummy)
-            f_title = ImageFont.truetype(FONT_UI_BOLD, max(14, int(round(25 * s_scale))))
-            from .layout import compute_bubble_box
-            title_box = compute_bubble_box(ddraw, "title", title_orig, title_cue[2], f_title, W, H, s_scale)
-            title_info = (title_box, title_cue[2], f_title)
-            for idx, (s, e, si, items) in enumerate(matched):
-                bbls = layout_segment(ddraw, items, W, H, s_scale)
-                seg_layouts.append((s, e, si, bbls))
+            title_orig, title_box, f_title, ddraw, seg_layouts = _layout_step_a(
+                src_dir, W, H, s_scale, title_cue, matched
+            )
+            title_text = title_cue[2]
+            skip_title, skip_bubbles = False, set()
+            if args.layout_json:
+                title_text, title_box, f_title, skip_title, skip_bubbles = _apply_layout_overrides(
+                    args.layout_json, title_text, title_box, f_title, seg_layouts, ddraw, W, H, s_scale
+                )
+            title_info = (title_box, title_text, f_title)
             try:
-                verify_layout(title_orig, title_box, seg_layouts, W, H, s_scale)
+                verify_layout(
+                    title_orig, title_box, seg_layouts, W, H, s_scale,
+                    skip_title=skip_title, skip_bubbles=skip_bubbles,
+                )
             except AssertionError as exc:
                 import re as _re
                 from .detector import fmt_srt_time
@@ -514,7 +770,7 @@ def main(argv: list[str] | None = None) -> None:
                     )
                     track_cache[tkey] = tracks
                 static_bbls = [b for bi, b in enumerate(bbls) if bi not in tracks]
-                overlay_cache[idx] = render_static_overlay(W, H, title_box, title_cue[2], f_title, static_bbls, s_scale)
+                overlay_cache[idx] = render_static_overlay(W, H, title_box, title_text, f_title, static_bbls, s_scale)
                 for bi, offsets in tracks.items():
                     layer = rgba_to_layer(render_bubble_overlay(W, H, bbls[bi], s_scale))
                     if layer is not None:
@@ -578,7 +834,7 @@ def main(argv: list[str] | None = None) -> None:
             return
 
         if do_a:
-            srt_entries = [(0.0, target_dur, title_info[1])]
+            srt_entries = [(0.0, target_dur, title_info[1].replace("\n", " "))]
             for s, e, _, bbls in seg_layouts:
                 t0, t1 = (s - 1) / fps, e / fps
                 for kind, _, _, txt, _, role in bbls:

@@ -261,3 +261,50 @@ def test_cleanup_api_requires_confirmation_and_idle(tmp_path):
             web._STATE["running"] = False
         srv.shutdown()
         srv.server_close()
+
+
+def test_build_cli_args_layout_json():
+    assert build_cli_args({"mode": "full", "layout_json": "ov.json"}) == ["--layout-json", "ov.json"]
+    assert build_cli_args({"mode": "skip_a", "layout_json": "ov.json"}) == ["--skip-a"]
+
+
+def test_analyze_bubbles_api_returns_title_and_segments(tmp_path, monkeypatch):
+    import subprocess
+    import cv2
+    import numpy as np
+
+    monkeypatch.setenv("MEME_SUB_FRAME_CACHE_MB", "0")
+    vid = tmp_path / "videodich.mp4"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-f", "lavfi",
+         "-i", "color=c=gray:s=480x360:r=10:d=1.2", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(vid)],
+        check=True,
+    )
+    (tmp_path / "dich.srt").write_text(
+        "1\n00:00:00,000 --> 00:00:01,200\nTiêu đề thử\n\n"
+        "2\n00:00:00,000 --> 00:00:01,200\n[Bạn] Câu thoại mẫu\n",
+        encoding="utf-8",
+    )
+
+    srv = create_server("127.0.0.1", 0, str(tmp_path))
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/analyze-bubbles",
+            json.dumps({"dir": str(tmp_path), "mode": "full"}).encode("utf-8"),
+            {"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req) as r:
+            data = json.loads(r.read().decode("utf-8"))
+        assert data["width"] == 480 and data["height"] == 360
+        assert data["title"]["text"] == "Tiêu đề thử"
+        assert len(data["title"]["box"]) == 4
+        assert len(data["segments"]) >= 1
+        seg0 = data["segments"][0]
+        assert seg0["mismatch"] is True
+        assert seg0["unmatched_cues"] == [{"kind": "dialog", "role": "Bạn", "text": "Câu thoại mẫu"}]
+    finally:
+        srv.shutdown()
+        srv.server_close()

@@ -369,7 +369,8 @@ def _extract_boxes(
 def detect_title_box(frames_dir: str, H: int, W: int) -> tuple[int, int, int, int]:
     s_scale = H / 720.0
     im1 = read_frame(frames_dir, 1)
-    boxes = _extract_boxes([im1], 0, int(105 * s_scale), is_yellow=True, s_scale=s_scale, allow_red=True)
+    # Scan down to 158*s so tall 2-line titles are captured without touching labels at y>=160*s.
+    boxes = _extract_boxes([im1], 0, int(158 * s_scale), is_yellow=True, s_scale=s_scale, allow_red=True)
     if boxes:
         x0 = min(b[0] for b in boxes)
         y0 = min(b[1] for b in boxes)
@@ -425,6 +426,7 @@ def match_cues_to_subsegments(
     total_subsegments: list[tuple[int, int, int, int, int]] | None = None,
     extra_labels: list[str] | None = None,
     diag: list[tuple[int, int, int, int, int]] | None = None,
+    diag_unmatched: list[list[dict]] | None = None,
 ) -> list[tuple[int, int, int, list[tuple[str, tuple[int, int, int, int], str, str | None]]]]:
     """
     Match `dich.srt` cues to detected white/yellow boxes per sub-segment (left->right).
@@ -479,6 +481,11 @@ def match_cues_to_subsegments(
         label_cues = [c for c in cues_here if not c[3] and c[2]]
         if diag is not None:
             diag.append((s, e, len(w_boxes), len(speech_cues), len(label_cues)))
+        if diag_unmatched is not None:
+            diag_unmatched.append([
+                {"kind": "dialog", "role": c[2], "text": c[3]}
+                for c in speech_cues[len(w_boxes):]
+            ])
         if len(w_boxes) != len(speech_cues) and (w_boxes or speech_cues):
             print(f"[WARN] Seg {s}-{e} ({t0:.2f}s..{t1:.2f}s): {len(w_boxes)} white boxes vs {len(speech_cues)} SRT cues.")
 
