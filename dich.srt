@@ -1,79 +1,67 @@
 1
-00:00:00,000 --> 00:00:41,800
-Khi bạn trốn tự học tối lên sân thượng trường hát một mình
+00:00:00,000 --> 00:00:26,900
+Khi bạn xuyên không tới tu tiên giới và hát bài "Niên Luân"
 
 2
-00:00:00,000 --> 00:00:02,000
-[Bạn] Ủa sao tự dưng trời đổ mưa rồi
+00:00:00,000 --> 00:00:01,670
+[Bản địa (Trúc Cơ Đỉnh)] Tiếng hát từ đâu vọng tới vậy?
 
 3
-00:00:02,000 --> 00:00:05,000
-[Bạn] Hợp để hát bài này thật sự luôn
+00:00:00,000 --> 00:00:01,670
+[Xuyên không (Trúc Cơ Sơ)] Câu "mối hận độc ác" này quen quá, nhạc quê tôi!
 
 4
-00:00:05,000 --> 00:00:06,633
-[Bạn] Tôi thật sự đau khổ quá đi
+00:00:01,670 --> 00:00:02,500
+[Bạn (Luyện Khí 1)] Đây là xuyên không sao, mở màn đã hát sầu thế?
 
 5
-00:00:06,633 --> 00:00:12,133
-[Bạn học] Ủa sao có tiếng ai hát vậy?
+00:00:02,500 --> 00:00:05,070
+[Bạn (Luyện Khí 1)] Sao mình xuyên qua lại vô duyên với bàn tay vàng thế?
 
 6
-00:00:06,633 --> 00:00:12,133
-[Bạn học] Giờ này chẳng phải đang tự học sao
+00:00:05,070 --> 00:00:08,670
+[Bản địa (Trúc Cơ Đỉnh)] Khoan đã, sao nghe nhạc mà khí tức hắn mạnh lên?
 
 7
-00:00:12,133 --> 00:00:17,000
-[Bạn] Tại sao chẳng có ai yêu tôi hết vậy
+00:00:05,070 --> 00:00:08,670
+[Xuyên không (Trúc Cơ Sơ)] Ta chưa gục được đâu, còn phải quay về nhà!
 
 8
-00:00:17,000 --> 00:00:19,000
-[Bạn trốn học] Tiếng nhạc ở đâu vọng tới vậy?
+00:00:08,670 --> 00:00:09,500
+[Xuyên không (Nguyên Anh Tàn)] Chà, đúng là khúc nhạc sầu ở cố hương rồi!
 
 9
-00:00:19,000 --> 00:00:21,733
-[Bạn trốn học] Hình như mình vừa bỏ lỡ chuyện gì rồi
+00:00:09,500 --> 00:00:12,070
+[Xuyên không (Nguyên Anh Tàn)] Hát nghe buồn quá, chẳng biết ta còn kịp quay về không.
 
 10
-00:00:21,733 --> 00:00:25,833
-[Bạn học] Tự dưng thấy buồn ngang luôn
+00:00:12,070 --> 00:00:13,930
+[Bản địa (Trúc Cơ Đỉnh)] Gì thế này, nghe mỗi câu hát mà sắp đột phá?
 
 11
-00:00:21,733 --> 00:00:25,833
-[Bạn học] Muốn đấm xuống nền xi măng quá rồi
+00:00:12,070 --> 00:00:13,930
+[Xuyên không (Trúc Cơ Sơ)] Ngốc cái đầu ngươi, đột phá cảnh giới cho ta!
 
 12
-00:00:25,833 --> 00:00:28,700
-[Bảo vệ] Thời tiết này sao lại có người hát hò?
+00:00:13,930 --> 00:00:15,700
+[Bản địa (Trúc Cơ Đỉnh)] Đùa à, nghe đoạn điệp khúc đã lên Kim Đan?
 
 13
-00:00:25,833 --> 00:00:28,700
-[Chủ nhiệm]
+00:00:13,930 --> 00:00:15,700
+[Xuyên không (Kim Đan Sơ)] Lũ sâu bọ như ngươi đúng là cỏ dại, phải dọn sạch!
 
 14
-00:00:28,700 --> 00:00:30,600
-[Bảo vệ] Nguy rồi, cậu ta ở trên sân thượng!
+00:00:15,700 --> 00:00:18,930
+[Bạn (Luyện Khí 1)] Giữa chốn cỏ dại này, liệu có đồng hương nào không nhỉ?
 
 15
-00:00:28,700 --> 00:00:30,600
-[Chủ nhiệm] Mau xuống đây ngay, em kia!
+00:00:18,930 --> 00:00:22,670
+[Xuyên không (Nguyên Anh Tàn)] Phải tìm ngay đạo hữu hát bài này, biết đâu có cơ duyên!
 
 16
-00:00:30,600 --> 00:00:32,900
-[Bạn]
+00:00:22,670 --> 00:00:26,900
+[Bản địa (Trúc Cơ Đỉnh)] Biết hắn nghe nhạc là mạnh lên thì ta chọc làm gì!
 
 17
-00:00:32,900 --> 00:00:35,233
-[Bạn] Mưa to rồi, kệ thầy chủ nhiệm hát nốt luôn!
-
-18
-00:00:35,233 --> 00:00:39,533
-[Bạn] Gảy đàn dưới mưa nghe càng thấm hơn hẳn
-
-19
-00:00:39,533 --> 00:00:41,800
-[Bạn học] Thầy gọi rồi mà vẫn hát tiếp được á?
-
-20
-00:00:39,533 --> 00:00:41,800
-[Bạn học] Giờ tự học mà ảnh bất chấp luôn rồi
+00:00:22,670 --> 00:00:26,900
+[Xuyên không (Kim Đan Sơ)] Nhạc hết vòng năm tháng rồi, ngươi tới số rồi!

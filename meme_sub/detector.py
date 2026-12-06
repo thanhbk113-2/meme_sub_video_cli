@@ -1,15 +1,74 @@
 """Step A0/A1: SRT parsing/writing, text box detection, and cue-to-bubble matching."""
 import re
+from pathlib import Path
 import cv2
 import numpy as np
 from .probe import read_frame
 
 
-def _ts_to_sec(ts: str) -> float:
-    h, m, rest = ts.strip().split(":")
-    s, ms = rest.replace(".", ",").split(",")
-    return int(h) * 3600 + int(m) * 60 + int(s) + int(ms) / 1000.0
+def _suggest_ts_fix(raw: str) -> str:
+    parts = raw.split(":")
+    if not raw:
+        return "Mốc thời gian bị trống -> đúng chuẩn: HH:MM:SS,mmm (ví dụ 00:00:03,850)"
+    if len(parts) == 2:
+        if "," in parts[1] or "." in parts[1]:
+            return f"Thiếu cụm giờ '00:' ở đầu -> sửa '{raw}' thành '00:{raw.replace('.', ',')}'"
+        if parts[0].isdigit() and parts[1].isdigit() and len(parts[1]) == 3:
+            return f"Thiếu '00:' ở đầu và nhầm ',' thành ':' -> sửa '{raw}' thành '00:00:{parts[0].zfill(2)},{parts[1]}'"
+        return "Thiếu cụm giờ '00:' -> đúng chuẩn phải đủ 3 cụm HH:MM:SS,mmm (ví dụ 00:00:03,850)"
+    if len(parts) == 4 and all(x.isdigit() for x in parts):
+        return f"Nhầm dấu ':' thành ',' trước mili-giây -> sửa '{raw}' thành '{parts[0]}:{parts[1]}:{parts[2]},{parts[3]}'"
+    if len(parts) == 3 and "," not in parts[2] and "." not in parts[2]:
+        if parts[0] == "00" and parts[1].isdigit() and parts[2].isdigit() and len(parts[2]) == 3:
+            return f"Thiếu '00:' ở đầu và nhầm ',' thành ':' -> sửa '{raw}' thành '00:00:{parts[1].zfill(2)},{parts[2]}'"
+        if all(x.isdigit() for x in parts):
+            return f"Thiếu phần mili-giây ',mmm' -> sửa '{raw}' thành '{raw},000'"
+    return f"Sai định dạng '{raw}' -> đúng chuẩn: HH:MM:SS,mmm (ví dụ 00:00:03,850)"
 
+
+def _ts_to_sec(ts: str) -> float:
+    raw = ts.strip()
+    parts = raw.split(":")
+    if len(parts) != 3:
+        raise ValueError(_suggest_ts_fix(raw))
+    h_s, m_s, rest = parts
+    norm = rest.replace(".", ",")
+    if "," not in norm:
+        raise ValueError(_suggest_ts_fix(raw))
+    s_s, ms_s = norm.split(",", 1)
+    if not (h_s.isdigit() and m_s.isdigit() and s_s.isdigit() and ms_s.isdigit()):
+        raise ValueError(_suggest_ts_fix(raw))
+    h, m, s, ms = int(h_s), int(m_s), int(s_s), int(ms_s)
+    if m >= 60 or s >= 60:
+        raise ValueError(f"Phút/giây phải < 60 ở '{raw}' -> sửa lại mốc phút:giây hợp lệ")
+    if len(ms_s) > 3:
+        raise ValueError(f"Mili-giây chỉ dùng 3 chữ số ở '{raw}' -> sửa thành '{h_s}:{m_s}:{s_s},{ms_s[:3]}'")
+    return h * 3600 + m * 60 + s + ms / 1000.0
+
+
+def _parse_time_range(line: str, fname: str, cue_label: str) -> tuple[float, float]:
+    if "-->" not in line:
+        raise ValueError(
+            f"[{fname} | {cue_label}] Sai mũi tên thời gian ở '{line}' -> "
+            "Gợi ý: dùng đúng '-->' (ví dụ: 00:00:01,000 --> 00:00:03,500)"
+        )
+    halves = line.split("-->")
+    if len(halves) != 2 or not halves[0].strip() or not halves[1].strip():
+        raise ValueError(
+            f"[{fname} | {cue_label}] Dòng thời gian thiếu mốc đầu hoặc cuối: '{line}' -> "
+            "Gợi ý: HH:MM:SS,mmm --> HH:MM:SS,mmm"
+        )
+    try:
+        t0 = _ts_to_sec(halves[0])
+        t1 = _ts_to_sec(halves[1])
+    except ValueError as exc:
+        raise ValueError(f"[{fname} | {cue_label}] Lỗi mốc '{line}': {exc}") from exc
+    if t1 <= t0:
+        raise ValueError(
+            f"[{fname} | {cue_label}] Thời gian kết thúc phải lớn hơn bắt đầu ở '{line}' -> "
+            "Gợi ý: tăng mốc sau '-->' lớn hơn mốc trước"
+        )
+    return t0, t1
 
 def fmt_srt_time(sec: float) -> str:
     ms = max(0, round(sec * 1000))
@@ -38,41 +97,73 @@ def _split_srt_blocks(text: str) -> list[list[str]]:
     return blocks
 
 
-def parse_lyric_srt(path: str) -> list[tuple[float, float, str, str]]:
+def _iter_validated_srt_blocks(path: str) -> list[tuple[str, list[str]]]:
+    fname = Path(path).name
     with open(path, "r", encoding="utf-8-sig") as f:
         blocks = _split_srt_blocks(f.read())
+    validated = []
+    for bi, lines in enumerate(blocks, 1):
+        cue_label = f"Cue #{lines[0]}" if lines and lines[0].isdigit() else f"Block #{bi}"
+        if lines and ("-->" in lines[0] or "->" in lines[0]):
+            raise ValueError(
+                f"[{fname} | {cue_label}] Thiếu dòng số thứ tự cue trước '{lines[0]}' -> "
+                f"Gợi ý: thêm số {bi} ở dòng phía trên"
+            )
+        if len(lines) == 1:
+            raise ValueError(
+                f"[{fname} | {cue_label}] Cue bị lẻ dòng '{lines[0]}' -> "
+                "Gợi ý: xóa dòng trống thừa giữa số cue, mốc thời gian và nội dung"
+            )
+        if len(lines) == 2:
+            raise ValueError(
+                f"[{fname} | {cue_label}] Cue thiếu dòng chữ sau '{lines[1]}' -> "
+                "Gợi ý: thêm nội dung thoại/lời nhạc ngay dưới mốc thời gian"
+            )
+        validated.append((cue_label, lines))
+    return validated
+
+
+def parse_lyric_srt(path: str) -> list[tuple[float, float, str, str]]:
+    fname = Path(path).name
     out = []
-    for lines in blocks:
-        if len(lines) >= 3 and "-->" in lines[1]:
-            t0, t1 = (_ts_to_sec(x) for x in lines[1].split("-->"))
-            zh = lines[2] if len(lines) >= 4 else ""
-            vi = lines[3] if len(lines) >= 4 else lines[2]
-            out.append((t0, t1, zh, vi))
+    for cue_label, lines in _iter_validated_srt_blocks(path):
+        t0, t1 = _parse_time_range(lines[1], fname, cue_label)
+        zh = lines[2] if len(lines) >= 4 else ""
+        vi = lines[3] if len(lines) >= 4 else lines[2]
+        out.append((t0, t1, zh, vi))
     return out
 
 
 def parse_dialog_srt(path: str) -> tuple[tuple[float, float, str], list[tuple[float, float, str | None, str]]]:
     """Cue #1 is the global title; following cues are `[Role] text`."""
-    with open(path, "r", encoding="utf-8-sig") as f:
-        blocks = _split_srt_blocks(f.read())
+    fname = Path(path).name
     cues = []
-    for lines in blocks:
-        if len(lines) >= 3 and "-->" in lines[1]:
-            t0, t1 = (_ts_to_sec(x) for x in lines[1].split("-->"))
-            body = " ".join(lines[2:])
-            cues.append((t0, t1, body))
+    for cue_label, lines in _iter_validated_srt_blocks(path):
+        t0, t1 = _parse_time_range(lines[1], fname, cue_label)
+        body = " ".join(lines[2:])
+        cues.append((cue_label, t0, t1, body))
     if not cues:
         raise ValueError(f"Empty or invalid dialog SRT: {path}")
-    title_cue = cues[0]
+    title_cue = (cues[0][1], cues[0][2], cues[0][3])
     dialogs = []
-    for t0, t1, body in cues[1:]:
+    for cue_label, t0, t1, body in cues[1:]:
+        if body.startswith("[") and "]" not in body:
+            raise ValueError(
+                f"[{fname} | {cue_label}] Thiếu dấu đóng ngoặc ']' ở '{body}' -> "
+                "Gợi ý: sửa thành '[Tên vai] Lời thoại'"
+            )
+        if body.startswith("【") and "】" in body:
+            fixed = "[" + body[1:].replace("】", "]", 1)
+            raise ValueError(
+                f"[{fname} | {cue_label}] Dùng ngoặc '【...】' sai chuẩn ở '{body}' -> "
+                f"Gợi ý: đổi sang ngoặc vuông ASCII '{fixed}'"
+            )
         m = re.match(r"^\[([^\]]+)\]\s*(.*)$", body)
         if m:
             dialogs.append((t0, t1, m.group(1).strip(), m.group(2).strip()))
         else:
             dialogs.append((t0, t1, None, body))
     return title_cue, dialogs
-
 
 def write_dialog_srt(path: str, entries: list[tuple[float, float, str]]) -> None:
     with open(path, "w", encoding="utf-8") as f:
@@ -183,7 +274,10 @@ def _extract_boxes(
         y0 = max(0, int(y + ys.min()) - pad) + ymin
         x1 = min(W - 1, int(x + xs.max()) + pad)
         y1 = min(imgs[0].shape[0] - 1, int(y + ys.max()) + pad) + ymin
-        if is_yellow and ((x1 - x0) < min_w or (y1 - y0) < min_h):
+        if is_yellow and (
+            (x1 - x0) < (min_w if allow_red else max(min_w, int(0.8 * (y1 - y0))))
+            or (y1 - y0) < min_h
+        ):
             continue
         out.append((x0, y0, x1, y1))
     if not is_yellow:
@@ -203,15 +297,39 @@ def _extract_boxes(
             else:
                 merged.append(box)
         # Apply size limits after joining narrow punctuation to its sentence.
-        min_dlg_h = max(14, int(26 * s_scale))
+        min_dlg_w = max(16, int(28 * s_scale))
+        min_dlg_h = max(12, int(22 * s_scale))
         out = [
             b for b in merged
-            if b[2] - b[0] >= max(min_w, int(0.8 * (b[3] - b[1]))) and b[3] - b[1] >= min_dlg_h
+            if b[2] - b[0] >= max(min_dlg_w, int(0.8 * (b[3] - b[1]))) and b[3] - b[1] >= min_dlg_h
         ]
-        out = [
-            b for b in merged
-            if b[2] - b[0] >= max(min_w, int(0.8 * (b[3] - b[1]))) and b[3] - b[1] >= min_dlg_h
-        ]
+        if len(imgs) >= 3:
+            # Recover sliding dialogue boxes present in >60% of sampled frames.
+            tracks: list[list[tuple[int, int, int, int]]] = []
+            max_shift = max(24, int(round(80 * s_scale)))
+            for im in imgs:
+                used = set()
+                for fb in _extract_boxes([im], ymin, ymax, False, s_scale):
+                    if any(_overlap_ratio(fb, ob) > 0.3 or _overlap_ratio(ob, fb) > 0.3 for ob in out):
+                        continue
+                    fcx, fh = (fb[0] + fb[2]) / 2.0, fb[3] - fb[1]
+                    for ti, tr in enumerate(tracks):
+                        if ti in used:
+                            continue
+                        rx0, ry0, rx1, ry1 = tr[-1]
+                        rcx, rh = (rx0 + rx1) / 2.0, ry1 - ry0
+                        if abs(fcx - rcx) <= max_shift and min(fb[3], ry1) - max(fb[1], ry0) >= 0.5 * min(fh, rh):
+                            tr.append(fb)
+                            used.add(ti)
+                            break
+                    else:
+                        tracks.append([fb])
+                        used.add(len(tracks) - 1)
+            for tr in tracks:
+                if len(tr) > 0.6 * len(imgs):
+                    med = tuple(int(round(np.median([b[i] for b in tr]))) for i in range(4))
+                    if not any(_overlap_ratio(med, ob) > 0.3 or _overlap_ratio(ob, med) > 0.3 for ob in out):
+                        out.append(med)
     return sorted(out, key=lambda b: ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0))
 
 
@@ -245,6 +363,14 @@ def detect_subsegment_boxes(frames_dir: str, s: int, e: int, H: int) -> tuple[li
         lb for lb in _extract_boxes(imgs, int(160 * s_scale), int(715 * s_scale), is_yellow=True, s_scale=s_scale)
         if not any(_overlap_ratio(lb, wb) > 0.3 for wb in dialogs)
     ]
+    if not labels:
+        max_lbl_h = int(90 * s_scale)
+        max_lbl_w = int(320 * s_scale)
+        labels = [
+            lb for lb in _extract_boxes(imgs, int(565 * s_scale), int(715 * s_scale), is_yellow=False, s_scale=s_scale)
+            if (lb[3] - lb[1]) <= max_lbl_h and (lb[2] - lb[0]) <= max_lbl_w
+            and not any(_overlap_ratio(lb, wb) > 0.3 for wb in dialogs)
+        ]
     return dialogs, labels
 
 
@@ -284,6 +410,8 @@ def match_cues_to_subsegments(
     warned_loop_wrap = False
     role_by_pos: list[tuple[float, float, str]] = []
     matched_segs = []
+    active_roles_per_seg: list[list[str]] = []
+    wboxes_per_seg: list[list[tuple[int, int, int, int]]] = []
     for s, e, orig_s, orig_e, si in work_subs:
         t0, t1 = (s - 1) / fps, e / fps
         dur = max(0.05, t1 - t0)
@@ -306,6 +434,19 @@ def match_cues_to_subsegments(
             pair = detect_subsegment_boxes(frames_dir, orig_s, orig_e, H)
             base_cache[(orig_s, orig_e)] = pair
         w_boxes, y_boxes = pair
+        if len(y_boxes) > 1:
+            y_join_gap = max(10, int(round(22 * (H / 720.0))))
+            merged_y: list[tuple[int, int, int, int]] = []
+            for lb in sorted(y_boxes):
+                for mi, mb in enumerate(merged_y):
+                    ov_y = min(lb[3], mb[3]) - max(lb[1], mb[1])
+                    min_bh = min(lb[3] - lb[1], mb[3] - mb[1])
+                    if lb[0] - mb[2] <= y_join_gap and ov_y >= 0.7 * min_bh:
+                        merged_y[mi] = (min(lb[0], mb[0]), min(lb[1], mb[1]), max(lb[2], mb[2]), max(lb[3], mb[3]))
+                        break
+                else:
+                    merged_y.append(lb)
+            y_boxes = sorted(merged_y, key=lambda b: ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0))
         speech_cues = [c for c in cues_here if c[3]]
         label_cues = [c for c in cues_here if not c[3] and c[2]]
         if diag is not None:
@@ -325,6 +466,8 @@ def match_cues_to_subsegments(
                     if li in used_labels:
                         continue
                     lx, ly = (lb[0] + lb[2]) / 2.0, (lb[1] + lb[3]) / 2.0
+                    if abs(lx - dx) > 280 * (H / 720.0):
+                        continue
                     dist = abs(lx - dx) + (0 if ly > dy else 500) + abs(ly - dy) * 0.25
                     if dist < best_d:
                         best_d, best_i = dist, li
@@ -340,7 +483,17 @@ def match_cues_to_subsegments(
             items.append(("label", lb, role, None))
             role_by_pos.append(((lb[0] + lb[2]) / 2.0, (lb[1] + lb[3]) / 2.0, role))
 
-        still_unused = [(li, y_boxes[li]) for li in range(len(y_boxes)) if li not in used_labels]
+        y_adj_gap = max(10, int(round(22 * (H / 720.0))))
+        def _adj_to_used(lb: tuple[int, int, int, int]) -> bool:
+            for ui in used_labels:
+                ub = y_boxes[ui]
+                ov_y = min(lb[3], ub[3]) - max(lb[1], ub[1])
+                min_bh = min(lb[3] - lb[1], ub[3] - ub[1])
+                gap_x = max(lb[0] - ub[2], ub[0] - lb[2])
+                if gap_x <= y_adj_gap and ov_y >= 0.7 * min_bh:
+                    return True
+            return False
+        still_unused = [(li, y_boxes[li]) for li in range(len(y_boxes)) if li not in used_labels and not _adj_to_used(y_boxes[li])]
         extra_idx = 0
         for li, lb in still_unused:
             lx, ly = (lb[0] + lb[2]) / 2.0, (lb[1] + lb[3]) / 2.0
@@ -348,7 +501,10 @@ def match_cues_to_subsegments(
             if role_by_pos:
                 cx, cy, r_name = min(role_by_pos, key=lambda p: abs(p[0] - lx) + abs(p[1] - ly))
                 if abs(cx - lx) + abs(cy - ly) <= 120 * (H / 720.0):
-                    matched_prev = r_name
+                    cur_roles = [c[2] for c in (*speech_cues, *label_cues) if c[2]]
+                    placed_cnt = sum(1 for it in items if it[0] == "label" and it[2] == r_name)
+                    if placed_cnt < max(1, cur_roles.count(r_name)):
+                        matched_prev = r_name
             if matched_prev:
                 items.append(("label", lb, matched_prev, None))
             elif extra_labels and extra_idx < len(extra_labels):
@@ -356,5 +512,47 @@ def match_cues_to_subsegments(
                 extra_idx += 1
                 items.append(("label", lb, r_name, None))
                 role_by_pos.append((lx, ly, r_name))
+        active_roles_per_seg.append([c[2] for c in (*speech_cues, *label_cues) if c[2]])
+        wboxes_per_seg.append(w_boxes)
         matched_segs.append((s, e, si, items))
+
+    # Backfill labels briefly occluded (e.g. rain/paw) using nearest match in the same scene.
+    s_scale = H / 720.0
+    px, py = int(32 * s_scale), int(12 * s_scale)
+    seen_by_scene: dict[tuple[int, str], list[tuple[int, list[tuple[int, int, int, int]]]]] = {}
+    for seg_i, (_, _, si, items) in enumerate(matched_segs):
+        by_role: dict[str, list[tuple[int, int, int, int]]] = {}
+        for kind, box, text, _ in items:
+            if kind == "label":
+                by_role.setdefault(text, []).append(box)
+        for r_name, r_boxes in by_role.items():
+            seen_by_scene.setdefault((si, r_name), []).append((seg_i, r_boxes))
+
+    for seg_i, (_, _, si, items) in enumerate(matched_segs):
+        needed: dict[str, int] = {}
+        for r_name in active_roles_per_seg[seg_i]:
+            needed[r_name] = needed.get(r_name, 0) + 1
+        if not needed:
+            continue
+        have: dict[str, int] = {}
+        for kind, _, text, _ in items:
+            if kind == "label":
+                have[text] = have.get(text, 0) + 1
+        occupied = [*wboxes_per_seg[seg_i], *(it[1] for it in items)]
+        for r_name, req_n in needed.items():
+            cur_n = have.get(r_name, 0)
+            if cur_n >= req_n:
+                continue
+            candidates = seen_by_scene.get((si, r_name))
+            if not candidates:
+                continue
+            _, src_boxes = min(candidates, key=lambda p: abs(p[0] - seg_i))
+            for cand in src_boxes:
+                if cur_n >= req_n:
+                    break
+                cx0, cy0, cx1, cy1 = cand[0] - px, cand[1] - py, cand[2] + px, cand[3] + py
+                if not any(cx0 < b[2] and cx1 > b[0] and cy0 < b[3] and cy1 > b[1] for b in occupied):
+                    items.append(("label", cand, r_name, None))
+                    occupied.append(cand)
+                    cur_n += 1
     return matched_segs

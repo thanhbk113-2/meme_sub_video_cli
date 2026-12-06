@@ -49,7 +49,10 @@ pip install -r requirements.txt
 ### Định dạng `dich.srt`
 
 - **Cue #1**: Tiêu đề tiếng Việt (chạy suốt video).
-- **Từ Cue #2 trở đi**: `[Tên vai] lời thoại`. Với nhân vật chỉ hiện nhãn vàng mà **không có thoại**, có thể ghi cue chỉ có `[Tên vai]` (hoặc truyền cờ `--labels "Bạn thân, Bạn"`).
+- **Từ Cue #2 trở đi**: `[Tên vai] lời thoại`. Với nhân vật chỉ hiện nhãn tên mà **không có thoại**, có thể ghi cue chỉ có `[Tên vai]` (hoặc truyền cờ `--labels "Bạn thân, Bạn"`). Ưu tiên nhãn vàng; nếu không tìm thấy nhãn vàng hợp lệ, công cụ thử nhãn trắng viền tối ở dải dưới khung hình.
+- **Nhận diện dấu câu và nhãn bị che**: các mảnh chữ trắng cùng dòng, kể cả dấu phẩy cách xa hơn, được gom trước khi lọc kích thước. Nhãn bị che có thể được bù từ đoạn gần nhất trong cùng cảnh nếu tên vai còn có cue hoạt động và vị trí không đè hộp đã có. Không có mẫu nhãn cùng cảnh thì không tự tạo nhãn.
+- **Thoại trượt ngang**: công cụ dò thêm từng khung mẫu và khôi phục hộp xuất hiện trong hơn 60% số khung, nếu chuyển động nằm trong ngưỡng ghép track. Không bảo đảm bắt được mọi chuyển động.
+- **Kiểm tra cú pháp SRT**: lỗi được báo kèm tên file, cue/block và gợi ý sửa; không tự ghi lại file. Dùng mốc `HH:MM:SS,mmm`, phút/giây nhỏ hơn 60, mốc cuối lớn hơn mốc đầu; không để dòng trống ngăn số cue, thời gian và nội dung. Dùng `[Tên vai]`, không dùng `【Tên vai】`.
 - Nếu nhiều nhân vật nói **cùng thời điểm**, viết các cue theo thứ tự nhân vật **từ trái sang phải** trên khung hình để khớp đúng bong bóng.
 
 ```srt
@@ -95,7 +98,7 @@ Nhiệm vụ của bạn: khi tôi gửi video meme (hoặc ảnh lưới khung 
 2. CÚ PHÁP CUE TỪ CUE #2 TRỞ ĐI:
    - Nhân vật CÓ hộp chữ trắng viền đen trong vùng thoại (`y ≈ 25%..80%` chiều cao khung):
      `[Tên vai] Lời thoại`
-   - Nhân vật CHỈ CÓ nhãn tên vàng mà KHÔNG có hộp chữ trắng trong khoảng thời gian đó:
+   - Nhân vật CHỈ CÓ nhãn tên mà KHÔNG có hộp thoại trắng trong khoảng thời gian đó (thường là nhãn vàng; nhãn trắng viền tối ở dải dưới chỉ được dò dự phòng khi không có nhãn vàng hợp lệ):
      Chỉ ghi đúng `[Tên vai]` (không viết thêm chữ nào phía sau). Trong `detector.py`, cue chỉ có `[Tên vai]` được đếm vào `labels`, KHÔNG đếm vào `cues`.
    - Không tạo cue `[Tên vai]` riêng cho nhân vật đã có cue thoại trong cùng mốc thời gian (code tự ghép nhãn vàng từ tên vai của cue thoại).
    - Dịch `你` thành `Bạn`; giữ MỘT tên vai ngắn gọn, nhất quán từ đầu đến cuối.
@@ -165,6 +168,7 @@ Trong giao diện có sẵn:
 - **Xem trước đồng bộ**: khi đã chọn MP3 và tích `--sync`, bấm **Dựng preview** để xem trước đoạn đã cắt/lặp (480p, mặc định 60 giây đầu; tích **Toàn bộ độ dài** để dựng hết, chậm hơn). Preview lưu tại `<dir>/.meme_sub_preview/sync_preview.mp4`.
 - **Sửa SRT**: đọc/sửa/lưu `dich.srt` và `loinhac.srt` (tự tạo `.bak` trong `.meme_sub_files/backups/` cạnh file nguồn, mở được bằng Notepad).
 - **Chạy thử (`--dry-run`)**: in số hộp thoại trắng (`boxes`), cue thoại SRT (`cues`) và cue chỉ có nhãn (`labels`) theo từng đoạn, rồi dừng trước tạo ảnh/MP4. `LỆCH` nghĩa là số hộp và cue khác nhau; `ok` chỉ xác nhận số lượng, không xác nhận nội dung hay nhân vật. Chỉ dò hộp thoại trên khung gốc, bỏ qua dò/xóa logo, dò/xóa lời cũ và kiểm tra font; vẫn cần tách khung và đủ dung lượng ổ đĩa. Giữ lịch cắt/lặp theo MP3, lời nhạc và `--sync` để đối chiếu đúng thời gian xuất. Chỉ dùng khi bật Bước A, CLI từ chối kết hợp `--skip-a`; nếu tích cả `--preview-only`, dry-run dừng trước khi xuất PNG.
+- **Copy log**: nút ở góc phải vùng log hiện khi rê chuột hoặc focus bàn phím; thiết bị không hỗ trợ hover luôn hiện nút. Bấm để sao chép toàn bộ log; trình duyệt cần cho phép truy cập clipboard.
 - **Xóa file tải & sao lưu**: chỉ xóa `.meme_sub_files/` sau xác nhận; không cho xóa khi CLI đang chạy.
 
 > Lưu ý: máy cần `ffmpeg` trong `PATH` để tải/ghép MP4 và MP3.
@@ -215,7 +219,20 @@ Mặc định xuất cạnh video nguồn; riêng video tải trong `.meme_sub_f
 - **`Font ... missing Vietnamese glyphs`**: font thiếu dấu tiếng Việt; kiểm tra lại `segoeuib.ttf` và `arialbd.ttf` trong `C:\Windows\Fonts\`.
 - **`[WARN] cv2.xphoto missing`**: máy đang cài `opencv-python` thường thay vì `opencv-contrib-python`; chạy `pip uninstall -y opencv-python && pip install opencv-contrib-python` để dùng `SHIFTMAP` khi xóa logo Bilibili trên nền nhiều chi tiết.
 - **`[WARN] Seg ... white boxes vs SRT cues`**: bộ khớp chia đoạn tại mốc cue SRT để tránh mất thoại ngắn trong cảnh dài; vẫn cần mốc SRT bám đúng lúc chữ xuất hiện/thay đổi, không làm tròn giây máy móc. Cảnh có chữ thay đổi bên trong một cue cũng có thể bị dò thiếu hộp. Cụ thể, số câu thoại trong `dich.srt` tại mốc đó khác số hộp chữ trắng dò được trên khung; kiểm tra lại mốc thời gian hoặc thứ tự trái→phải trong `dich.srt`.
+- **Gợi ý sau `--dry-run`**: CLI gom các đoạn lệch liên tiếp, gợi ý dời mốc thời gian, bổ sung cue hoặc kiểm tra detector; cảnh báo nếu tiêu đề mở đầu bằng `[Tên vai]`. Đây chỉ là gợi ý theo số lượng, cần đối chiếu hình trước khi sửa; không bịa cue để khớp hộp dò sai. Với `--only-a`, dry-run vẫn thử kiểm tra `loinhac.srt` trong `--dir` nếu file tồn tại, dù không render lời nhạc.
+- **Lỗi layout**: CLI in gợi ý rút gọn câu hoặc tên vai khi chữ quá 3 dòng, tràn vùng lời nhạc, vượt biên hoặc đè nhau, rồi vẫn dừng bằng lỗi gốc. Một số chuỗi gợi ý layout hiện bị lỗi dấu (`?`); đây không phải lỗi font trên video.
 - **Chạy kiểm tra tự động**: `python -m pytest`
+
+### Kiểm tra tự động (`python -m pytest`)
+
+Lệnh `python -m pytest` chạy **61 bài kiểm tra tự động** (`48` test lõi CLI trong `tests/test_meme_sub.py` và `13` test web trong `tests/test_web.py`) bằng dữ liệu giả lập, giúp kiểm tra nhanh sau mỗi lần sửa code mà không cần render video thật:
+
+- **Đọc & kiểm tra SRT**: kiểm tra đọc tiêu đề, cue thoại `[Tên vai]`, cue chỉ có nhãn, dịch mốc thời gian và báo `ValueError` khi SRT rỗng/sai cú pháp.
+- **Dò hộp thoại & khớp cảnh (`detector.py`)**: kiểm tra gom dấu câu rời, lọc đốm trắng mảnh không phải chữ, giữ nhãn vàng tách khỏi chi tiết nền gần kề, bù nhãn và chia đoạn đúng mốc chuyển cảnh/lặp video.
+- **Chạy thử (`--dry-run`)**: bảo đảm dry-run chỉ đếm `boxes`/`cues` trên khung gốc, không dọn logo, không đòi font chữ hay render MP4/PNG.
+- **Dựng lớp chữ, cache & ổ đĩa**: kiểm tra hiệu ứng lớp chữ, lưu/đọc cache khung hình, kiểm tra dung lượng trống trước khi tách khung và dọn dữ liệu dở nếu FFmpeg lỗi.
+- **Âm thanh & quản lý file**: kiểm tra lệnh lọc âm thanh `sweet` của FFmpeg, ghi đè file tải trùng tên và tự xóa bản xuất cũ để chỉ giữ bản mới nhất.
+- **Giao diện Web (`tests/test_web.py`)**: kiểm tra bắt lỗi đầu vào và kiểm tra link tải Bilibili/TikTok.
 
 ### Dọn file tải và bản sao lưu
 

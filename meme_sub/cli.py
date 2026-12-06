@@ -385,6 +385,7 @@ def main(argv: list[str] | None = None) -> None:
                 diag=match_diag,
             )
             if args.dry_run:
+                from .detector import fmt_srt_time
                 print(f"[dry-run] {len(match_diag)} subsegment, fps={fps:.3f}", flush=True)
                 bad = 0
                 for s, e, nb, nc, nl in match_diag:
@@ -392,6 +393,76 @@ def main(argv: list[str] | None = None) -> None:
                     bad += nb != nc
                     print(f"[dry-run] {(s-1)/fps:6.2f}-{e/fps:6.2f}s boxes={nb} cues={nc} labels={nl} {flag}", flush=True)
                 print(f"[dry-run] lệch boxes/cues: {bad}/{len(match_diag)} subsegment", flush=True)
+
+                lyric_check = inp.get("loinhac") or (
+                    os.path.join(args.dir, "loinhac.srt")
+                    if args.dir and os.path.isfile(os.path.join(args.dir, "loinhac.srt"))
+                    else None
+                )
+                if lyric_check and not inp.get("loinhac"):
+                    try:
+                        lyr = parse_lyric_srt(lyric_check)
+                        print(f"[dry-run] loinhac.srt: ok ({len(lyr)} câu)", flush=True)
+                    except ValueError as exc:
+                        print(f"[gợi ý sửa loinhac.srt] {exc}", flush=True)
+                if title_cue[2].lstrip().startswith("["):
+                    print("[gợi ý sửa dich.srt] Cue #1 là tiêu đề trên đỉnh video, hãy bỏ '[Tên vai]' ở đầu.", flush=True)
+
+                i = 0
+                while i < len(match_diag):
+                    if match_diag[i][2] == match_diag[i][3]:
+                        i += 1
+                        continue
+                    j = i
+                    while j + 1 < len(match_diag) and match_diag[j + 1][2] != match_diag[j + 1][3]:
+                        j += 1
+                    rs, re_f = match_diag[i][0], match_diag[j][1]
+                    rt0, rt1 = (rs - 1) / fps, re_f / fps
+                    nbs = {r[2] for r in match_diag[i:j + 1]}
+                    ncs = {r[3] for r in match_diag[i:j + 1]}
+                    prev_ok = match_diag[i - 1] if i > 0 and match_diag[i - 1][2] == match_diag[i - 1][3] else None
+                    next_ok = match_diag[j + 1] if j + 1 < len(match_diag) and match_diag[j + 1][2] == match_diag[j + 1][3] else None
+                    if len(nbs) == 1 and len(ncs) == 1:
+                        nb_v, nc_v = next(iter(nbs)), next(iter(ncs))
+                        if prev_ok and next_ok and prev_ok[2] == next_ok[2] and nb_v != prev_ok[2]:
+                            mid_f = (rs + re_f) // 2
+                            print(
+                                f"[gợi ý kiểm tra detector] {rt0:.2f}-{rt1:.2f}s (frame {rs}..{re_f}, giữa={mid_f}): "
+                                f"hai bên đều {prev_ok[2]} hộp nhưng đoạn này báo boxes={nb_v} vs cues={nc_v}. "
+                                f"Nếu hình thực tế vẫn là {nc_v} hộp thoại thì không bịa thêm cue.",
+                                flush=True,
+                            )
+                        elif prev_ok and next_ok and nb_v == prev_ok[2] and nc_v == next_ok[3]:
+                            print(
+                                f"[gợi ý sửa dich.srt] Dời mốc chuyển từ {fmt_srt_time(rt0)} -> {fmt_srt_time(rt1)} "
+                                f"(tới {rt1:.2f}s hình mới đổi từ {prev_ok[2]} sang {next_ok[2]} hộp thoại).",
+                                flush=True,
+                            )
+                        elif prev_ok and next_ok and nc_v == prev_ok[3] and nb_v == next_ok[2]:
+                            print(
+                                f"[gợi ý sửa dich.srt] Dời mốc chuyển từ {fmt_srt_time(rt1)} -> {fmt_srt_time(rt0)} "
+                                f"(từ {rt0:.2f}s hình đã đổi sang {next_ok[2]} hộp thoại).",
+                                flush=True,
+                            )
+                        elif nc_v == 0 and nb_v > 0:
+                            print(
+                                f"[gợi ý sửa dich.srt] Thiếu cue thoại đoạn {fmt_srt_time(rt0)} --> {fmt_srt_time(rt1)} "
+                                f"(hình có {nb_v} hộp thoại nhưng dich.srt có 0 cue).",
+                                flush=True,
+                            )
+                        else:
+                            print(
+                                f"[gợi ý sửa dich.srt] Đoạn {fmt_srt_time(rt0)} --> {fmt_srt_time(rt1)}: "
+                                f"hình có {nb_v} hộp thoại nhưng dich.srt có {nc_v} cue.",
+                                flush=True,
+                            )
+                    else:
+                        print(
+                            f"[gợi ý kiểm tra] Đoạn lệch {fmt_srt_time(rt0)} --> {fmt_srt_time(rt1)} "
+                            f"(frame {rs}..{re_f}): đối chiếu lại số hộp trên hình và mốc chuyển trong dich.srt.",
+                            flush=True,
+                        )
+                    i = j + 1
                 return
             title_orig = detect_title_box(src_dir, H, W)
             from PIL import ImageDraw
@@ -407,7 +478,26 @@ def main(argv: list[str] | None = None) -> None:
                 overlay_cache[idx] = render_static_overlay(W, H, title_box, title_cue[2], f_title, bbls, s_scale)
                 for out_fi in range(s, e + 1):
                     frame_to_seg[out_fi] = idx
-            verify_layout(title_orig, title_box, seg_layouts, W, H, s_scale)
+            try:
+                verify_layout(title_orig, title_box, seg_layouts, W, H, s_scale)
+            except AssertionError as exc:
+                import re as _re
+                from .detector import fmt_srt_time
+                msg = str(exc)
+                m = _re.search(r"Frames (\d+)-(\d+)", msg)
+                loc = f" (khoảng {fmt_srt_time((int(m.group(1))-1)/fps)} --> {fmt_srt_time(int(m.group(2))/fps)})" if m else ""
+                if "exceeds 3 lines" in msg:
+                    hint = "Lời thoại quá dài (>3 dòng) -> rút gọn câu trong dich.srt"
+                elif "encroaches lyric band" in msg:
+                    hint = "Bong bóng thoại tràn lên vùng lời nhạc -> rút gọn câu trong dich.srt"
+                elif "exceeds" in msg and "safe frame margin" in msg:
+                    hint = "Hộp chữ chạm/vượt mép khung hình -> rút gọn tiêu đề hoặc lời thoại/tên vai"
+                elif "bubble overlap" in msg:
+                    hint = "Hai hộp chữ đè nhau -> rút gọn lời thoại/tên vai ở đoạn này (hoặc kiểm tra nhãn vàng bị tách)"
+                else:
+                    hint = "Kiểm tra lại độ dài câu thoại/nhãn ở đoạn này"
+                print(f"[gợi ý sửa layout]{loc} {msg} -> {hint}", flush=True)
+                raise
 
         lyric_sprites = []
         if do_b:
