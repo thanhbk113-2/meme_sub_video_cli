@@ -31,7 +31,7 @@ xóa logo Bilibili tĩnh (nếu có) → xóa lời nhạc cũ → chèn bong b�
 pip install -r requirements.txt
 ```
 
-> Font mặc định đã đóng gói sẵn trong thư mục `fonts/` (`Inter-ExtraBold.otf` tiêu đề `34px`, `Inter-Medium.otf` thoại `26px`, `Inter-Bold.otf` nhãn `24px`, `Anton-Regular.ttf` lời nhạc Việt `46px`); riêng chữ Trung lời nhạc vẫn dùng `simhei.ttf` của Windows (`C:\Windows\Fonts\`). Không dùng `ARIALNB.TTF` vì thiếu dấu tiếng Việt.
+> Font mặc định đã đóng gói sẵn trong thư mục `fonts/` (`Inter-ExtraBold.otf` tiêu đề `34px`, `Inter-Medium.otf` thoại `26px`, `Inter-Bold.otf` nhãn `24px`, `Anton-Regular.ttf` lời nhạc Việt `46px`); riêng chữ Trung lời nhạc vẫn dùng `simhei.ttf` của Windows (`C:\Windows\Fonts\`). Lời nhạc có lõi chữ sáng, viền neon hồng và viền tối ngoài để dễ đọc trên nền video. Không dùng `ARIALNB.TTF` vì thiếu dấu tiếng Việt.
 
 ---
 

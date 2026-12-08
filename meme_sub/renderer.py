@@ -115,19 +115,26 @@ def build_lyric_sprite(
     zh_x, zh_y = (W - zh_w) / 2.0, int(round(6 * s_scale))
     vi_x, vi_y = (W - vi_w) / 2.0, int(round((34 if zh_txt else 16) * s_scale))
 
+    neon_pink = (255, 20, 145, 255)
+    glow_stroke = max(2, int(round(5 * s_scale)))
     if zh_txt:
-        gd.text((zh_x, zh_y), zh_txt, font=f_zh, fill=(255, 45, 145, 220))
-    gd.text((vi_x, vi_y), vi, font=f_vi, fill=(255, 25, 130, 255), stroke_width=max(2, int(round(4 * s_scale))), stroke_fill=(255, 30, 135, 230))
-    glow_blur = glow_img.filter(ImageFilter.GaussianBlur(max(3.0, 7.0 * s_scale)))
+        gd.text((zh_x, zh_y), zh_txt, font=f_zh, fill=neon_pink, stroke_width=glow_stroke, stroke_fill=neon_pink)
+    gd.text((vi_x, vi_y), vi, font=f_vi, fill=neon_pink, stroke_width=glow_stroke, stroke_fill=neon_pink)
+    glow_blur = glow_img.filter(ImageFilter.GaussianBlur(max(3.0, 8.0 * s_scale)))
 
     fg = Image.new("RGBA", (W, strip_h), (0, 0, 0, 0))
     fd = ImageDraw.Draw(fg)
+
+    def draw_lyric_line(x: float, y: int, text: str, font: ImageFont.FreeTypeFont) -> None:
+        dark_stroke = max(1, int(round(4 * s_scale)))
+        pink_stroke = max(1, int(round(2 * s_scale)))
+        fd.text((x, y), text, font=font, fill=(8, 0, 12, 255), stroke_width=dark_stroke, stroke_fill=(8, 0, 12, 255))
+        fd.text((x, y), text, font=font, fill=neon_pink, stroke_width=pink_stroke, stroke_fill=neon_pink)
+        fd.text((x, y), text, font=font, fill=(255, 248, 252, 255), stroke_width=1, stroke_fill=(255, 130, 195, 255))
+
     if zh_txt:
-        fd.text((zh_x + 1, zh_y + 1), zh_txt, font=f_zh, fill=(20, 0, 15, 150))
-    fd.text((vi_x + 2, vi_y + 2), vi, font=f_vi, fill=(20, 0, 15, 170))
-    if zh_txt:
-        fd.text((zh_x, zh_y), zh_txt, font=f_zh, fill=(255, 220, 235, 255), stroke_width=1, stroke_fill=(255, 120, 180, 220))
-    fd.text((vi_x, vi_y), vi, font=f_vi, fill=(255, 245, 250, 255), stroke_width=max(1, int(round(2 * s_scale))), stroke_fill=(255, 65, 155, 255))
+        draw_lyric_line(zh_x, zh_y, zh_txt, f_zh)
+    draw_lyric_line(vi_x, vi_y, vi, f_vi)
 
     comp = Image.alpha_composite(glow_blur, fg)
     xs = [vi_x, vi_x + vi_w] + ([zh_x, zh_x + zh_w] if zh_txt else [])

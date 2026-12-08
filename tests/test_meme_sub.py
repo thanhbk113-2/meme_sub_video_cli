@@ -8,7 +8,15 @@ from meme_sub.detector import parse_lyric_srt
 from meme_sub.layout import compute_bubble_box, layout_segment, verify_layout
 from meme_sub.logo_clean import detect_logo_box
 from meme_sub.lyric_erase import count_pink_pixels, erase_frame_lyrics
-from meme_sub.renderer import FONT_DIALOG, FONT_LYRIC_VI, FONT_TITLE, FONT_UI_BOLD, apply_1x1_canvas, validate_vn_font
+from meme_sub.renderer import (
+    FONT_DIALOG,
+    FONT_LYRIC_VI,
+    FONT_TITLE,
+    FONT_UI_BOLD,
+    apply_1x1_canvas,
+    build_lyric_sprite,
+    validate_vn_font,
+)
 
 
 def test_parse_lyric_srt(tmp_path):
@@ -17,6 +25,17 @@ def test_parse_lyric_srt(tmp_path):
     res = parse_lyric_srt(str(p))
     assert len(res) == 1
     assert res[0] == (0.0, 3.5, "请不要带我走", "Xin đừng mang tôi đi")
+
+
+def test_lyric_sprite_has_neon_pink_and_dark_outline():
+    f_vi = ImageFont.truetype(FONT_LYRIC_VI, 46)
+    f_zh = ImageFont.truetype(FONT_LYRIC_VI, 22)
+    sprite, _, _ = build_lyric_sprite(960, "ZH", "ĐỌC RÕ", f_zh, f_vi, "zh_vi", 1.0)
+    pixels = np.asarray(sprite)
+    pink = (pixels[:, :, 0] > 200) & (pixels[:, :, 1] < 100) & (pixels[:, :, 2] > 80) & (pixels[:, :, 3] > 0)
+    dark = (pixels[:, :, 0] < 30) & (pixels[:, :, 1] < 30) & (pixels[:, :, 2] < 40) & (pixels[:, :, 3] > 240)
+    assert np.count_nonzero(pink) > 0
+    assert np.count_nonzero(dark) > 0
 
 
 def test_vn_fonts_support_all_diacritics():
