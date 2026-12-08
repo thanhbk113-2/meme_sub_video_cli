@@ -79,7 +79,8 @@ def render_static_overlay(
     s_scale: float,
 ) -> Image.Image:
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_bubble(layer, title_box, title_text, title_font, (255, 214, 10, 255), (15, 15, 15, 255), s_scale, radius=14)
+    if title_text:
+        draw_bubble(layer, title_box, title_text, title_font, (255, 214, 10, 255), (15, 15, 15, 255), s_scale, radius=14)
     for item in bubbles:
         _draw_bubble_item(layer, item, s_scale)
     return layer

@@ -95,6 +95,15 @@
           </div>
         </label>
 
+        <label class="field" id="wrap-ai-json">
+          <span>AI Detect JSON (<code>--ai-json</code>, bỏ qua dò màu nếu chọn)</span>
+          <div class="input-row">
+            <input type="text" id="ai_json" placeholder="Tùy chọn: dich.json (bỏ trống = dò bằng màu)">
+            <select id="pick-ai-json" class="file-select" data-target="ai_json"><option value="">-- Từ thư mục --</option></select>
+            <button type="button" class="btn-sec pick-btn" data-target="ai_json" data-kind="file" data-ext="json">Chọn...</button>
+          </div>
+        </label>
+
         <label class="field" id="wrap-loinhac">
           <span>Lời nhạc (<code>--loinhac</code>)</span>
           <div class="input-row">
@@ -361,17 +370,19 @@
 
     <section class="card" id="srt-editor-card">
       <div class="log-head">
-        <h2>3c. Sửa nhanh file SRT</h2>
+        <h2>3c. Sửa nhanh SRT / Dán JSON AI</h2>
         <div class="actions">
           <button type="button" id="btn-srt-dich" class="btn-sec">Mở dich.srt</button>
           <button type="button" id="btn-srt-loinhac" class="btn-sec">Mở loinhac.srt</button>
+          <button type="button" id="btn-export-grid" class="btn-sec">Xuất lưới AI (0..1000)</button>
+          <button type="button" id="btn-ai-json-edit" class="btn-sec">Mở / Dán JSON AI</button>
           <button type="button" id="btn-srt-reload" class="btn-sec">Đọc lại</button>
           <button type="button" id="btn-srt-notepad" class="btn-sec">Mở Notepad</button>
           <button type="button" id="btn-srt-save" class="btn-pri">Lưu</button>
         </div>
       </div>
       <div id="srt-path" class="muted meta-line">Chưa mở file nào.</div>
-      <textarea id="srt-text" class="srt-text" spellcheck="false" placeholder="Chọn dich.srt hoặc loinhac.srt để sửa trực tiếp tại đây, rồi bấm Lưu."></textarea>
+      <textarea id="srt-text" class="srt-text" spellcheck="false" placeholder="Chọn dich.srt, loinhac.srt hoặc JSON AI để sửa/dán trực tiếp tại đây, rồi bấm Lưu."></textarea>
       <div id="srt-msg" class="muted msg-line"></div>
     </section>
 

@@ -11,6 +11,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageFont
 
+from .ai_detect import build_ai_step_a, export_ai_grid, load_ai_detect, track_ai_bubbles
 from .audio_mux import AUDIO_FILTERS, build_ffmpeg_cmd, compute_schedule
 from .detector import (
     detect_title_box,
@@ -65,8 +66,11 @@ def resolve_inputs(args, exit_on_error: bool = True) -> dict:
     if not os.path.isfile(video):
         _fail(f"Missing input video: {video}")
     dich = args.dich or (os.path.join(d, "dich.srt") if os.path.isfile(os.path.join(d, "dich.srt")) else None)
-    if not args.skip_a and not dich:
-        _fail("Missing required dich.srt (pass --dich <file> or --skip-a to skip dialogue bubbles).")
+    ai_json = getattr(args, "ai_json", None)
+    if ai_json and not os.path.isfile(ai_json):
+        _fail(f"Missing AI detect JSON: {ai_json}")
+    if not args.skip_a and not getattr(args, "export_grid", False) and not dich and not ai_json:
+        _fail("Missing required dich.srt (pass --dich <file>, --ai-json <file>, or --skip-a).")
     if dich and not os.path.isfile(dich):
         _fail(f"Missing dich.srt: {dich}")
     if getattr(args, "only_a", False):
@@ -76,7 +80,7 @@ def resolve_inputs(args, exit_on_error: bool = True) -> dict:
         mp3 = None if getattr(args, "skip_mp3", False) else (
             args.mp3 or (os.path.join(d, "nhac.mp3") if os.path.isfile(os.path.join(d, "nhac.mp3")) else None)
         )
-    return {"dir": d, "video": video, "dich": dich, "loinhac": loinhac, "mp3": mp3}
+    return {"dir": d, "video": video, "dich": dich, "ai_json": ai_json, "loinhac": loinhac, "mp3": mp3}
 
 
 def build_output_paths(
@@ -260,14 +264,26 @@ def _match_step_a(
     return title_cue, matched
 
 
-def _layout_step_a(src_dir: str, W: int, H: int, s_scale: float, title_cue, matched):
+def _layout_step_a(
+    src_dir: str,
+    W: int,
+    H: int,
+    s_scale: float,
+    title_cue,
+    matched,
+    title_orig_override: tuple[int, int, int, int] | None = None,
+):
     from PIL import ImageDraw
 
-    title_orig = detect_title_box(src_dir, H, W)
+    title_orig = title_orig_override if title_orig_override is not None else detect_title_box(src_dir, H, W)
     dummy = Image.new("RGBA", (W, H))
     ddraw = ImageDraw.Draw(dummy)
     f_title = ImageFont.truetype(FONT_UI_BOLD, max(14, int(round(25 * s_scale))))
-    title_box = compute_bubble_box(ddraw, "title", title_orig, title_cue[2], f_title, W, H, s_scale)
+    title_box = (
+        compute_bubble_box(ddraw, "title", title_orig, title_cue[2], f_title, W, H, s_scale)
+        if title_cue[2]
+        else (0, 0, 1, 1)
+    )
     seg_layouts = [(s, e, si, layout_segment(ddraw, items, W, H, s_scale)) for s, e, si, items in matched]
     return title_orig, title_box, f_title, ddraw, seg_layouts
 
@@ -389,6 +405,7 @@ def analyze_step_a_for_ui(payload: dict) -> dict:
         dir=work_dir,
         video=_in_work(payload.get("video")),
         dich=_in_work(payload.get("dich")),
+        ai_json=_in_work(payload.get("ai_json")),
         loinhac=_in_work(payload.get("loinhac")),
         mp3=_in_work(payload.get("mp3")),
         skip_a=False,
@@ -402,6 +419,7 @@ def analyze_step_a_for_ui(payload: dict) -> dict:
     meta = probe_media(inp["video"])
     W, H, fps = meta["width"], meta["height"], meta["fps"]
     s_scale = H / 720.0
+    ai_data = load_ai_detect(inp["ai_json"], W, H) if inp.get("ai_json") else None
     trim_sec = 0.0
     if args.sync and inp["mp3"]:
         mp3_dur = probe_duration(inp["mp3"])
@@ -421,14 +439,25 @@ def analyze_step_a_for_ui(payload: dict) -> dict:
 
         diag: list[tuple[int, int, int, int, int]] = []
         diag_unmatched: list[list[dict]] = []
-        title_cue, matched = _match_step_a(
-            raw_dir, H, fps, n_frames, scenes, capcut, schedule, extended,
-            inp["dich"], trim_sec, args.labels, diag=diag, diag_unmatched=diag_unmatched,
-        )
-        title_orig, title_box, _, _, seg_layouts = _layout_step_a(raw_dir, W, H, s_scale, title_cue, matched)
+        if ai_data is not None:
+            title_cue, ai_title_orig, matched, _, _, _ = build_ai_step_a(
+                ai_data, W, H, fps, n_frames, scenes, capcut, schedule, extended, trim_sec, diag=diag,
+            )
+            title_orig, title_box, _, _, seg_layouts = _layout_step_a(
+                raw_dir, W, H, s_scale, title_cue, matched, title_orig_override=ai_title_orig,
+            )
+        else:
+            title_cue, matched = _match_step_a(
+                raw_dir, H, fps, n_frames, scenes, capcut, schedule, extended,
+                inp["dich"], trim_sec, args.labels, diag=diag, diag_unmatched=diag_unmatched,
+            )
+            title_orig, title_box, _, _, seg_layouts = _layout_step_a(raw_dir, W, H, s_scale, title_cue, matched)
         warning = None
         try:
-            verify_layout(title_orig, title_box, seg_layouts, W, H, s_scale)
+            verify_layout(
+                title_orig, title_box, seg_layouts, W, H, s_scale,
+                skip_title=(not title_cue[2]), check_lyric_band=bool(lyrics),
+            )
         except AssertionError as exc:
             warning = str(exc)
 
@@ -469,6 +498,8 @@ def analyze_step_a_for_ui(payload: dict) -> dict:
                 "orig": [int(v) for v in title_orig],
                 "box": [int(v) for v in title_box],
             },
+            "ai_logo_box": [int(v) for v in ai_data["logo_box"]] if (ai_data and ai_data["logo_box"]) else None,
+            "ai_lyric_box": [int(v) for v in ai_data["lyric_box"]] if (ai_data and ai_data["lyric_box"]) else None,
             "segments": segments,
             "warning": warning,
         }
@@ -515,6 +546,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--dir", default=".", help="Workspace directory containing videodich.mp4, dich.srt, etc.")
     ap.add_argument("--video", default=None)
     ap.add_argument("--dich", default=None)
+    ap.add_argument("--ai-json", default=None, help="AI-detected JSON coordinates (bypasses color detection).")
     ap.add_argument("--loinhac", default=None)
     ap.add_argument("--mp3", default=None)
     ap.add_argument("--skip-mp3", action="store_true", help="Skip merging nhac.mp3 / Step B3 background music.")
@@ -536,6 +568,8 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--layout-json", default=None, help="JSON file overriding auto-laid-out title/bubble boxes.")
     ap.add_argument("--preview-only", action="store_true", help="Save sample preview PNGs instead of encoding MP4.")
     ap.add_argument("--dry-run", action="store_true", help="Print per-subsegment white-box vs SRT-cue counts, then stop.")
+    ap.add_argument("--export-grid", action="store_true", help="Export storyboard PNGs with 0..1000 coordinate rulers for AI reading.")
+    ap.add_argument("--grid-step", type=float, default=0.5, help="Seconds between frames in --export-grid (default: 0.5).")
     ap.add_argument("--sync", action="store_true", help="Trim the video head so its length matches the MP3 (extend when shorter).")
     ap.add_argument("--keep-old-outputs", action="store_true", help="Keep earlier output variants for the same video instead of replacing them.")
     args = ap.parse_args(argv)
@@ -544,6 +578,19 @@ def main(argv: list[str] | None = None) -> None:
         ap.error("--dry-run cannot be combined with --skip-a")
 
     inp = resolve_inputs(args)
+    if args.export_grid:
+        from .managed_files import MANAGED_DIR
+
+        base_out = os.path.abspath(args.out_dir) if args.out_dir else os.path.dirname(inp["video"])
+        if not args.out_dir and os.path.basename(base_out) == "downloads" and os.path.basename(os.path.dirname(base_out)) == MANAGED_DIR:
+            base_out = os.path.dirname(os.path.dirname(base_out))
+        grid_dir = os.path.join(base_out, "ai_grid")
+        res = export_ai_grid(inp["video"], grid_dir, step_sec=args.grid_step)
+        print(
+            f"AI grid exported -> {res['dir']} ({res['frames']} khung, {res['pages']} ảnh PNG, bước {res['step_sec']}s)",
+            flush=True,
+        )
+        return
     if not args.dry_run:
         validate_vn_font(FONT_UI_BOLD, 25)
         validate_vn_font(FONT_LYRIC_VI, 26)
@@ -551,6 +598,7 @@ def main(argv: list[str] | None = None) -> None:
     meta = probe_media(inp["video"])
     W, H, fps = meta["width"], meta["height"], meta["fps"]
     s_scale = H / 720.0
+    ai_data = load_ai_detect(inp["ai_json"], W, H) if inp.get("ai_json") else None
 
     # --sync: trim the head when the video runs longer than the MP3.
     trim_sec = 0.0
@@ -576,6 +624,8 @@ def main(argv: list[str] | None = None) -> None:
             print("[2/5] Bước E: Dò logo góc...", flush=True)
             if args.box:
                 logo_box = tuple(args.box)
+            elif ai_data is not None and ai_data["has_logo_box"]:
+                logo_box = ai_data["logo_box"]
             elif "logo_box" in cached:
                 logo_box = tuple(cached["logo_box"]) if cached["logo_box"] else None
             else:
@@ -595,14 +645,26 @@ def main(argv: list[str] | None = None) -> None:
                 })
 
         # Step C: Detect & erase old lyrics (pink/blue-glow/white)
-        lyric_box = tuple(args.lyric_box) if args.lyric_box else None
+        if args.lyric_box:
+            lyric_box = tuple(args.lyric_box)
+        elif ai_data is not None and ai_data["has_lyric_box"]:
+            lyric_box = ai_data["lyric_box"]
+        else:
+            lyric_box = None
         if args.only_a or args.dry_run:
             has_old_pink, clean_refs = False, {}
             reason = "--dry-run" if args.dry_run else "--only-a"
             print(f"[3/5] Bước C: bỏ qua ({reason})", flush=True)
         else:
             print("[3/5] Bước C: Kiểm tra & xóa lời cũ...", flush=True)
-            has_old_pink = any(count_lyric_pixels(read_frame(src_dir, i), s_scale, lyric_box) > 20 for i in range(1, n_frames + 1, max(1, n_frames // 40)))
+            ai_forces_c = bool(ai_data is not None and ai_data["has_lyric_box"] and args.lyric_box is None)
+            if ai_forces_c and lyric_box is None:
+                has_old_pink = False
+            else:
+                has_old_pink = (ai_forces_c and lyric_box is not None) or any(
+                    count_lyric_pixels(read_frame(src_dir, i), s_scale, lyric_box) > 20
+                    for i in range(1, n_frames + 1, max(1, n_frames // 40))
+                )
             clean_refs = {}
             if has_old_pink:
                 refs_path = ""
@@ -640,10 +702,16 @@ def main(argv: list[str] | None = None) -> None:
         match_diag: list[tuple[int, int, int, int, int]] = []
         if do_a:
             print("[4/5] Bước A/B: Khớp thoại & dàn bong bóng...", flush=True)
-            title_cue, matched = _match_step_a(
-                src_dir, H, fps, n_frames, scenes, capcut, schedule, extended,
-                inp["dich"], trim_sec, args.labels, diag=match_diag,
-            )
+            seg_ai_items, ai_main_dur, ai_wrap_loops = None, 0.0, False
+            if ai_data is not None:
+                title_cue, ai_title_orig, matched, seg_ai_items, ai_main_dur, ai_wrap_loops = build_ai_step_a(
+                    ai_data, W, H, fps, n_frames, scenes, capcut, schedule, extended, trim_sec, diag=match_diag,
+                )
+            else:
+                title_cue, matched = _match_step_a(
+                    src_dir, H, fps, n_frames, scenes, capcut, schedule, extended,
+                    inp["dich"], trim_sec, args.labels, diag=match_diag,
+                )
             if args.dry_run:
                 from .detector import fmt_srt_time
                 print(f"[dry-run] {len(match_diag)} subsegment, fps={fps:.3f}", flush=True)
@@ -725,19 +793,21 @@ def main(argv: list[str] | None = None) -> None:
                     i = j + 1
                 return
             title_orig, title_box, f_title, ddraw, seg_layouts = _layout_step_a(
-                src_dir, W, H, s_scale, title_cue, matched
+                src_dir, W, H, s_scale, title_cue, matched,
+                title_orig_override=ai_title_orig if ai_data is not None else None,
             )
             title_text = title_cue[2]
-            skip_title, skip_bubbles = False, set()
+            skip_title, skip_bubbles = (not title_text), set()
             if args.layout_json:
                 title_text, title_box, f_title, skip_title, skip_bubbles = _apply_layout_overrides(
                     args.layout_json, title_text, title_box, f_title, seg_layouts, ddraw, W, H, s_scale
                 )
+                skip_title = skip_title or (not title_text)
             title_info = (title_box, title_text, f_title)
             try:
                 verify_layout(
                     title_orig, title_box, seg_layouts, W, H, s_scale,
-                    skip_title=skip_title, skip_bubbles=skip_bubbles,
+                    skip_title=skip_title, skip_bubbles=skip_bubbles, check_lyric_band=do_b,
                 )
             except AssertionError as exc:
                 import re as _re
@@ -761,14 +831,23 @@ def main(argv: list[str] | None = None) -> None:
             track_cache: dict[tuple, dict[int, dict[int, tuple[int, int]]]] = {}
             for idx, (s, e, si, bbls) in enumerate(seg_layouts):
                 orig_frames = [schedule[fi - 1] for fi in range(s, e + 1)]
-                tkey = (tuple(orig_frames), tuple(b[1] for b in bbls))
-                tracks = track_cache.get(tkey)
-                if tracks is None:
-                    tracks = track_moving_bubbles(
-                        src_dir, orig_frames, bbls, H, W,
-                        title_box=title_box, lyric_floor=lyric_floor_track,
+                if seg_ai_items is not None:
+                    tracks = track_ai_bubbles(
+                        orig_frames, s, bbls, seg_ai_items[idx], fps, H, W,
+                        title_box=title_box if title_text else None,
+                        lyric_floor=lyric_floor_track,
+                        main_dur=ai_main_dur,
+                        wrap_loops=ai_wrap_loops,
                     )
-                    track_cache[tkey] = tracks
+                else:
+                    tkey = (tuple(orig_frames), tuple(b[1] for b in bbls))
+                    tracks = track_cache.get(tkey)
+                    if tracks is None:
+                        tracks = track_moving_bubbles(
+                            src_dir, orig_frames, bbls, H, W,
+                            title_box=title_box, lyric_floor=lyric_floor_track,
+                        )
+                        track_cache[tkey] = tracks
                 static_bbls = [b for bi, b in enumerate(bbls) if bi not in tracks]
                 overlay_cache[idx] = render_static_overlay(W, H, title_box, title_text, f_title, static_bbls, s_scale)
                 for bi, offsets in tracks.items():
@@ -794,7 +873,7 @@ def main(argv: list[str] | None = None) -> None:
             inp, do_e, has_old_pink, do_a, do_b, do_b3, args.ratio, args.out_dir, args.audio_filter
         )
 
-        lyric_y = max(int(round(74 * s_scale)), (title_info[0][3] + int(round(3 * s_scale))) if (do_a and title_info) else 0)
+        lyric_y = max(int(round(74 * s_scale)), (title_info[0][3] + int(round(3 * s_scale))) if (do_a and title_info and title_info[1]) else 0)
         overlay_layers = {}
         for idx, img in overlay_cache.items():
             layer = rgba_to_layer(img)
@@ -834,7 +913,7 @@ def main(argv: list[str] | None = None) -> None:
             return
 
         if do_a:
-            srt_entries = [(0.0, target_dur, title_info[1].replace("\n", " "))]
+            srt_entries = [(0.0, target_dur, title_info[1].replace("\n", " "))] if title_info[1] else []
             for s, e, _, bbls in seg_layouts:
                 t0, t1 = (s - 1) / fps, e / fps
                 for kind, _, _, txt, _, role in bbls:

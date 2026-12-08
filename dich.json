@@ -1,0 +1,257 @@
+{
+  "coord_space": "norm1000",
+  "logo_box": null,
+  "lyric_box": [448, 288, 590, 482],
+  "title": {
+    "src": "当你穿越回北宋唱...",
+    "vi": "Khi bạn xuyên không về Bắc Tống hát...",
+    "box": [315, 92, 690, 195]
+  },
+  "items": [
+    {
+      "t0": 0.00,
+      "t1": 1.90,
+      "kind": "dialog",
+      "role_src": "你",
+      "role": "Bạn",
+      "src": "这景色简直太美了",
+      "vi": "Cảnh sắc nơi này đẹp đến nao lòng!",
+      "box": [420, 490, 622, 552]
+    },
+    {
+      "t0": 0.00,
+      "t1": 3.90,
+      "kind": "label",
+      "role_src": "你",
+      "role": "Bạn",
+      "box": [500, 750, 545, 810]
+    },
+    {
+      "t0": 2.00,
+      "t1": 3.90,
+      "kind": "dialog",
+      "role_src": "你",
+      "role": "Bạn",
+      "src": "唱一首我最爱的歌吧",
+      "vi": "Làm một bài tủ chill giữa non xanh nào!",
+      "box": [405, 490, 635, 552]
+    },
+    {
+      "t0": 4.20,
+      "t1": 5.40,
+      "kind": "dialog",
+      "role_src": "王安石",
+      "role": "Vương An Thạch",
+      "src": "这里的景色太美了",
+      "vi": "Phong cảnh chốn này thật quá tuyệt mỹ!",
+      "box": [140, 415, 318, 472]
+    },
+    {
+      "t0": 4.20,
+      "t1": 8.35,
+      "kind": "label",
+      "role_src": "王安石",
+      "role": "Vương An Thạch",
+      "box": [205, 670, 282, 720]
+    },
+    {
+      "t0": 5.50,
+      "t1": 6.40,
+      "kind": "dialog",
+      "role_src": "王安石",
+      "role": "Vương An Thạch",
+      "src": "悬空千丈素流分...",
+      "vi": "Ngàn trượng treo cao dòng bạc rẽ...",
+      "box": [138, 415, 325, 472]
+    },
+    {
+      "t0": 6.50,
+      "t1": 8.35,
+      "kind": "dialog",
+      "role_src": "王安石",
+      "role": "Vương An Thạch",
+      "src": "这吟咏的也太好了",
+      "vi": "Trời ơi, câu thơ mình xuất thần quá đi!",
+      "box": [140, 415, 320, 472]
+    },
+    {
+      "t0": 8.40,
+      "t1": 11.85,
+      "kind": "label",
+      "role_src": "你",
+      "role": "Bạn",
+      "box": [500, 750, 545, 810]
+    },
+    {
+      "t0": 12.00,
+      "t1": 13.35,
+      "kind": "dialog",
+      "role_src": "王安石",
+      "role": "Vương An Thạch",
+      "src": "这词也太好了",
+      "vi": "Ca từ đâu mà nghe thấm thía thế này!",
+      "box": [150, 415, 310, 472]
+    },
+    {
+      "t0": 12.00,
+      "t1": 16.75,
+      "kind": "label",
+      "role_src": "王安石",
+      "role": "Vương An Thạch",
+      "keyframes": [
+        {"t": 12.00, "box": [205, 670, 282, 720]},
+        {"t": 13.51, "box": [200, 685, 280, 735]},
+        {"t": 15.51, "box": [200, 685, 280, 735]},
+        {"t": 16.02, "box": [128, 658, 210, 710]},
+        {"t": 16.52, "box": [50, 768, 135, 822]},
+        {"t": 16.75, "box": [0, 770, 60, 822]}
+      ]
+    },
+    {
+      "t0": 14.40,
+      "t1": 15.85,
+      "kind": "dialog",
+      "role_src": "王安石",
+      "role": "Vương An Thạch",
+      "src": "我倒要看看是何方神圣",
+      "vi": "Ta phải qua xem cao nhân phương nào hát!",
+      "box": [95, 410, 350, 472]
+    },
+    {
+      "t0": 17.30,
+      "t1": 25.85,
+      "kind": "label",
+      "role_src": "你",
+      "role": "Bạn",
+      "box": [500, 750, 545, 810]
+    },
+    {
+      "t0": 18.02,
+      "t1": 25.85,
+      "kind": "label",
+      "role_src": "王安石",
+      "role": "Vương An Thạch",
+      "keyframes": [
+        {"t": 18.02, "box": [0, 965, 70, 1000]},
+        {"t": 18.52, "box": [22, 928, 102, 982]},
+        {"t": 19.02, "box": [110, 902, 192, 958]},
+        {"t": 19.52, "box": [152, 872, 238, 928]},
+        {"t": 25.85, "box": [152, 872, 238, 928]}
+      ]
+    },
+    {
+      "t0": 19.40,
+      "t1": 20.85,
+      "kind": "dialog",
+      "role_src": "王安石",
+      "role": "Vương An Thạch",
+      "src": "这是什么穿着？",
+      "vi": "Áo mũ kiểu gì mà lạ lùng thế này?",
+      "box": [118, 642, 272, 700]
+    },
+    {
+      "t0": 20.95,
+      "t1": 22.35,
+      "kind": "dialog",
+      "role_src": "王安石",
+      "role": "Vương An Thạch",
+      "src": "这看起来也不像北宋的啊",
+      "vi": "Nhìn trang phục đâu giống người Bắc Tống?",
+      "box": [60, 645, 330, 702]
+    },
+    {
+      "t0": 22.45,
+      "t1": 24.35,
+      "kind": "dialog",
+      "role_src": "王安石",
+      "role": "Vương An Thạch",
+      "src": "这难道就是仙人？",
+      "vi": "Chẳng lẽ vị này chính là thần tiên hạ phàm?",
+      "box": [108, 615, 290, 672]
+    },
+    {
+      "t0": 24.45,
+      "t1": 25.85,
+      "kind": "dialog",
+      "role_src": "王安石",
+      "role": "Vương An Thạch",
+      "src": "仙人还收徒吗？",
+      "vi": "Tiên nhân ơi, người có nhận đồ đệ không?",
+      "box": [112, 550, 282, 610]
+    },
+    {
+      "t0": 25.95,
+      "t1": 27.35,
+      "kind": "dialog",
+      "role_src": "你",
+      "role": "Bạn",
+      "src": "这景色简直太美了",
+      "vi": "Cảnh đẹp thế này bảo sao người xưa mê mẩn!",
+      "box": [420, 490, 622, 552]
+    },
+    {
+      "t0": 25.95,
+      "t1": 29.85,
+      "kind": "label",
+      "role_src": "你",
+      "role": "Bạn",
+      "box": [500, 750, 545, 810]
+    },
+    {
+      "t0": 27.45,
+      "t1": 29.85,
+      "kind": "dialog",
+      "role_src": "你",
+      "role": "Bạn",
+      "src": "唱一首我最爱的歌吧",
+      "vi": "Quẩy thêm khúc nữa cho cả Bắc Tống nghe!",
+      "box": [405, 490, 635, 552]
+    },
+    {
+      "t0": 29.95,
+      "t1": 31.35,
+      "kind": "dialog",
+      "role_src": "王安石",
+      "role": "Vương An Thạch",
+      "src": "这里的景色太美了",
+      "vi": "Đứng bên thác này ngắm cảnh vẫn cứ mê!",
+      "box": [140, 415, 318, 472]
+    },
+    {
+      "t0": 29.95,
+      "t1": 34.35,
+      "kind": "label",
+      "role_src": "王安石",
+      "role": "Vương An Thạch",
+      "box": [205, 670, 282, 720]
+    },
+    {
+      "t0": 31.45,
+      "t1": 32.35,
+      "kind": "dialog",
+      "role_src": "王安石",
+      "role": "Vương An Thạch",
+      "src": "悬空千丈素流分...",
+      "vi": "Thác bạc ngàn trượng lơ lửng tuôn rơi...",
+      "box": [138, 415, 325, 472]
+    },
+    {
+      "t0": 32.45,
+      "t1": 34.35,
+      "kind": "dialog",
+      "role_src": "王安石",
+      "role": "Vương An Thạch",
+      "src": "这吟咏的也太好了",
+      "vi": "Vừa nghe nhạc tiên vừa ngâm thơ quá đã!",
+      "box": [140, 415, 320, 472]
+    },
+    {
+      "t0": 34.45,
+      "t1": 35.37,
+      "kind": "label",
+      "role_src": "你",
+      "role": "Bạn",
+      "box": [500, 750, 545, 810]
+    }
+  ]
+}

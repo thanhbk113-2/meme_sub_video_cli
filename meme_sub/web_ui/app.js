@@ -56,6 +56,7 @@ function collectPayload() {
     dir: $("dir").value.trim(),
     video: $("video").value.trim(),
     dich: $("dich").value.trim(),
+    ai_json: $("ai_json").value.trim(),
     loinhac: $("loinhac").value.trim(),
     mp3: $("mp3").value.trim(),
     skip_mp3: $("skip_mp3").checked,
@@ -90,13 +91,14 @@ function buildCliString(d) {
   const files = [
     ["video", "--video"],
     ["dich", "--dich"],
+    ["ai_json", "--ai-json"],
     ["loinhac", "--loinhac"],
     ["mp3", "--mp3"],
     ["out_dir", "--out-dir"],
   ];
   const skipMp3 = d.skip_mp3 && d.mode !== "only_a";
   for (const [k, flag] of files) {
-    if (d.mode === "skip_a" && k === "dich") continue;
+    if (d.mode === "skip_a" && (k === "dich" || k === "ai_json")) continue;
     if (d.mode === "only_a" && (k === "loinhac" || k === "mp3")) continue;
     if (skipMp3 && k === "mp3") continue;
     if (d[k]) args.push(flag, quoteArg(d[k]));
@@ -136,6 +138,10 @@ function syncUi() {
   const skipMp3 = $("skip_mp3").checked;
   const disabledMp3 = mode === "only_a" || skipMp3;
   $("wrap-dich").classList.toggle("dimmed", mode === "skip_a");
+  $("wrap-ai-json").classList.toggle("dimmed", mode === "skip_a");
+  $("ai_json").disabled = mode === "skip_a";
+  $("pick-ai-json").disabled = mode === "skip_a";
+  document.querySelector('#wrap-ai-json .pick-btn').disabled = mode === "skip_a";
   $("wrap-labels").classList.toggle("dimmed", mode === "skip_a");
   $("labels").disabled = mode === "skip_a";
   $("btn-analyze-bubbles").disabled = mode === "skip_a";
@@ -566,6 +572,7 @@ async function scanDir() {
   if (!$("dir").value.trim()) $("dir").value = data.dir;
   fillSelect("pick-video", data.files.mp4);
   fillSelect("pick-dich", data.files.srt);
+  fillSelect("pick-ai-json", data.ai_json_files || []);
   fillSelect("pick-loinhac", data.files.srt);
   fillSelect("pick-mp3", data.files.mp3);
   syncUi();
@@ -1170,24 +1177,37 @@ $("btn-uncut").addEventListener("click", async () => {
 });
 
 let srtPath = "";
+let editorKind = "srt";
 
 function srtTargetPath(which) {
   const typed = absPathOrEmpty($(which).value);
   if (typed) return typed;
   const dir = $("dir").value.trim() || ".";
-  return `${dir.replace(/[\\/]+$/, "")}/${which === "dich" ? "dich.srt" : "loinhac.srt"}`;
+  const fallback = which === "dich" ? "dich.srt" : (which === "ai_json" ? "dich.json" : "loinhac.srt");
+  return `${dir.replace(/[\\/]+$/, "")}/${fallback}`;
 }
 
 async function openSrt(which) {
   const path = srtTargetPath(which);
+  const isJson = which === "ai_json";
   try {
-    const res = await fetch(`/api/srt?path=${encodeURIComponent(path)}`);
+    const endpoint = isJson ? "/api/ai-json" : "/api/srt";
+    const res = await fetch(`${endpoint}?path=${encodeURIComponent(path)}`);
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "không đọc được SRT");
+    if (!res.ok) throw new Error(data.error || "không đọc được file");
     srtPath = data.path;
+    editorKind = isJson ? "json" : "srt";
     $("srt-text").value = data.text;
-    $("srt-path").textContent = `${data.path}  ·  ${data.encoding}  ·  ${data.size} bytes`;
-    setMsg("srt-msg", "Đã nạp file. Sửa xong bấm Lưu.", "ok");
+    $("srt-path").textContent = isJson
+      ? `${data.path}  ·  JSON AI  ·  ${data.exists ? `${data.size} bytes` : "chưa tồn tại (sẽ tạo mới khi Lưu)"}`
+      : `${data.path}  ·  ${data.encoding}  ·  ${data.size} bytes`;
+    setMsg(
+      "srt-msg",
+      isJson
+        ? (data.exists ? "Đã nạp JSON AI. Sửa/dán xong bấm Lưu." : "Chưa có file JSON AI — dán phản hồi AI vào đây rồi bấm Lưu.")
+        : "Đã nạp file. Sửa xong bấm Lưu.",
+      "ok",
+    );
   } catch (err) {
     setMsg("srt-msg", err.message, "err");
   }
@@ -1195,9 +1215,28 @@ async function openSrt(which) {
 
 $("btn-srt-dich").addEventListener("click", () => openSrt("dich"));
 $("btn-srt-loinhac").addEventListener("click", () => openSrt("loinhac"));
+$("btn-export-grid").addEventListener("click", async () => {
+  const btn = $("btn-export-grid");
+  btn.disabled = true;
+  setMsg("srt-msg", "Đang xuất ảnh lưới tọa độ 0..1000...", "muted");
+  try {
+    const data = await postJson("/api/export-grid", {
+      dir: $("dir").value.trim() || ".",
+      video: absPathOrEmpty($("video").value),
+      out_dir: $("out_dir").value.trim(),
+    });
+    setMsg("srt-msg", `Đã xuất ${data.pages} ảnh lưới (${data.frames} khung, bước ${data.step_sec}s) vào ${data.dir}`, "ok");
+  } catch (err) {
+    setMsg("srt-msg", err.message, "err");
+  } finally {
+    btn.disabled = false;
+  }
+});
+$("btn-ai-json-edit").addEventListener("click", () => openSrt("ai_json"));
 $("btn-srt-reload").addEventListener("click", async () => {
   if (!srtPath) { setMsg("srt-msg", "Chưa mở file nào.", "err"); return; }
-  const res = await fetch(`/api/srt?path=${encodeURIComponent(srtPath)}`);
+  const endpoint = editorKind === "json" ? "/api/ai-json" : "/api/srt";
+  const res = await fetch(`${endpoint}?path=${encodeURIComponent(srtPath)}`);
   const data = await res.json();
   if (!res.ok) { setMsg("srt-msg", data.error || "lỗi đọc file", "err"); return; }
   $("srt-text").value = data.text;
@@ -1207,8 +1246,18 @@ $("btn-srt-reload").addEventListener("click", async () => {
 $("btn-srt-save").addEventListener("click", async () => {
   if (!srtPath) { setMsg("srt-msg", "Mở file trước đã.", "err"); return; }
   try {
-    const data = await postJson("/api/srt-save", { path: srtPath, text: $("srt-text").value });
-    setMsg("srt-msg", `Đã lưu (${data.size} bytes).`, "ok");
+    if (editorKind === "json") {
+      const data = await postJson("/api/ai-json-save", { path: srtPath, text: $("srt-text").value });
+      if (!$("ai_json").value.trim()) {
+        $("ai_json").value = data.path;
+        syncUi();
+      }
+      await scanDir();
+      setMsg("srt-msg", `Đã lưu JSON AI (${data.items_count} mục, ${data.size} bytes).`, "ok");
+    } else {
+      const data = await postJson("/api/srt-save", { path: srtPath, text: $("srt-text").value });
+      setMsg("srt-msg", `Đã lưu (${data.size} bytes).`, "ok");
+    }
   } catch (err) {
     setMsg("srt-msg", err.message, "err");
   }

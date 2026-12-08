@@ -308,3 +308,80 @@ def test_analyze_bubbles_api_returns_title_and_segments(tmp_path, monkeypatch):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_build_cli_args_ai_json():
+    assert build_cli_args({"mode": "full", "ai_json": "dich.json"}) == ["--ai-json", "dich.json"]
+    assert build_cli_args({"mode": "skip_a", "ai_json": "dich.json"}) == ["--skip-a"]
+
+
+def test_ai_json_web_roundtrip_and_analyze(tmp_path, monkeypatch):
+    from pathlib import Path
+    import subprocess
+    import urllib.error
+    from meme_sub.managed_files import backup_path
+    from meme_sub.web import read_ai_json_text, save_ai_json_text
+
+    monkeypatch.setenv("MEME_SUB_FRAME_CACHE_MB", "0")
+    vid = tmp_path / "videodich.mp4"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-f", "lavfi",
+         "-i", "color=c=gray:s=480x360:r=10:d=1.2", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(vid)],
+        check=True,
+    )
+    ai_path = tmp_path / "dich.json"
+    init = read_ai_json_text(str(ai_path))
+    assert init["exists"] is False
+
+    with pytest.raises(ValueError):
+        save_ai_json_text(str(ai_path), json.dumps({"items": "bad"}))
+    assert not ai_path.exists()
+
+    payload_obj = {
+        "coord_space": "norm1000",
+        "logo_box": [10, 10, 140, 80],
+        "lyric_box": None,
+        "title": {"src": "A", "vi": "Tiêu đề AI", "box": [150, 30, 850, 130]},
+        "items": [
+            {"t0": 0.0, "t1": 1.2, "kind": "dialog", "role": "Bạn", "vi": "Thoại AI", "box": [250, 380, 650, 480]},
+        ],
+    }
+    res = save_ai_json_text(str(ai_path), json.dumps(payload_obj, ensure_ascii=False))
+    assert res["saved"] and res["items_count"] == 1
+    # Saving again creates a .bak without failing
+    save_ai_json_text(str(ai_path), json.dumps(payload_obj, ensure_ascii=False))
+    assert backup_path(str(ai_path))
+
+    scanned = scan_workspace(str(tmp_path))
+    assert scanned["ai_json_files"] == ["dich.json"]
+
+    srv = create_server("127.0.0.1", 0, str(tmp_path))
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/analyze-bubbles",
+            json.dumps({"dir": str(tmp_path), "mode": "full", "ai_json": "dich.json"}).encode("utf-8"),
+            {"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req) as r:
+            data = json.loads(r.read().decode("utf-8"))
+        assert data["title"]["text"] == "Tiêu đề AI"
+        assert data["ai_logo_box"] == [5, 4, 67, 29]
+        assert len(data["segments"]) == 1
+        assert data["segments"][0]["mismatch"] is False
+        assert data["segments"][0]["bubbles"][0]["text"] == "Thoại AI"
+
+        req_grid = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/export-grid",
+            json.dumps({"dir": str(tmp_path), "video": "videodich.mp4", "step_sec": 0.5}).encode("utf-8"),
+            {"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req_grid) as rg:
+            gdata = json.loads(rg.read().decode("utf-8"))
+        assert gdata["pages"] == 1 and gdata["frames"] >= 3
+        assert Path(gdata["files"][0]).is_file()
+    finally:
+        srv.shutdown()
+        srv.server_close()

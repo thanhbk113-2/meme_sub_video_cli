@@ -80,7 +80,13 @@ Mỗi cue gồm **dòng 1 là chữ Trung**, **dòng 2 là lời Việt** (nếu
 Xin đừng mang tôi đi
 ```
 
-### Prompt cho AI đọc `videodich.mp4` và tạo `dich.srt`
+### Prompt cho AI tạo đầu vào từ `videodich.mp4`
+
+> **Phân biệt 2 loại prompt dưới đây:**
+> - **Prompt 1 (Detect bằng màu — luồng mặc định hiện tại)**: AI chỉ dịch và canh mốc thời gian ra `dich.srt`; vị trí logo, tiêu đề, thoại và nhãn do `detector.py` / `logo_clean.py` tự quét theo màu cố định (thoại trắng viền đen, nhãn vàng, tiêu đề vàng/đỏ).
+> - **Prompt 2 (Detect bằng AI — xuất tọa độ JSON)**: AI vừa dịch vừa xuất luôn tọa độ (`logo_box`, `lyric_box`, `title`, `dialog`, `label` kèm `keyframes` nếu di chuyển) ra `dich.json` để dùng với `--ai-json`, phù hợp khi video có chữ khác màu hoặc kiểu chữ mà bộ lọc màu bỏ sót.
+
+#### Cách 1: Prompt detect bằng màu (tạo `dich.srt`)
 
 Copy prompt dưới đây gửi kèm `videodich.mp4` (và `loinhac.srt` nếu ghép bài nhạc mới), rồi lưu phần SRT AI trả về thành `dich.srt`:
 
@@ -124,6 +130,90 @@ Nhiệm vụ của bạn: khi tôi gửi video meme (hoặc ảnh lưới khung 
 
 Hãy xác nhận ngắn gọn bạn đã hiểu quy tắc, và chờ tôi gửi video (cùng `loinhac.srt` nếu có).
 ```
+
+#### Cách 2: Prompt detect bằng AI — xuất tọa độ (`dich.json`)
+
+Dùng prompt này khi video có tiêu đề, logo, nhãn nhân vật hoặc thoại **khác màu cố định** (không phải trắng viền đen / nhãn vàng) khiến bộ lọc màu bỏ sót. Để AI đọc chuẩn tọa độ `0..1000` và mốc giây, xuất trước ảnh lưới có thước tọa độ bằng `python -m meme_sub.cli --export-grid` (hoặc bấm **Xuất lưới AI (0..1000)** trong Web UI) rồi gửi các ảnh `ai_grid/grid_*.png` kèm `loinhac.srt` (nếu có):
+
+````text
+Bạn là trợ lý phân tích video meme để xuất dữ liệu nhận diện chữ + tọa độ JSON chuẩn cho module `ai_detect` của công cụ `meme_sub` (bỏ qua bước dò màu cố định).
+Nhiệm vụ của bạn: khi tôi gửi video `videodich.mp4` (hoặc ảnh lưới khung hình) và `loinhac.srt` (nếu có), hãy phát hiện TẤT CẢ chữ/logo trên khung hình bất kể màu sắc hay kiểu font, dịch sang tiếng Việt tự nhiên, và xuất DUY NHẤT 1 block JSON hợp lệ (UTF-8, không comment, không trailing comma).
+
+=== HỆ TỌA ĐỘ & QUY TẮC BẮT BUỘC ===
+
+1. HỆ TỌA ĐỘ CHUẨN HÓA `norm1000`:
+   - Mọi tọa độ `box` viết dạng `[x0, y0, x1, y1]` theo thang số nguyên `0..1000`:
+     `x0, y0` là góc trên-trái; `x1, y1` là góc dưới-phải (`0 <= x0 < x1 <= 1000`, `0 <= y0 < y1 <= 1000`).
+   - KHÔNG xuất tọa độ pixel thô.
+   - `box` phải bọc gọn toàn bộ phần chữ CỘNG THÊM viền đen / bóng đổ / glow bên ngoài để khi chèn bong bóng mới sẽ che kín chữ gốc, không hở viền.
+
+2. PHÂN LOẠI ĐỐI TƯỢNG CẦN DETECT:
+   - `logo_box`: `[x0, y0, x1, y1]` cho logo/watermark tĩnh ở góc (ví dụ logo Bilibili/tên kênh), hoặc `null` nếu không có. Không nhầm với tiêu đề ở đỉnh giữa.
+   - `lyric_box`: `[x0, y0, x1, y1]` vùng ôm sát riêng phần chữ lời bài hát gốc cần xóa (mọi màu, không kéo rộng xuống vùng thoại hay nhân vật bên dưới), hoặc `null` nếu không có lời bài hát cũ trên video.
+   - `title`: tiêu đề lớn trên đỉnh video `{"src": "<chữ gốc>", "vi": "<tiêu đề Việt>", "box": [x0, y0, x1, y1]}`, hoặc `null` nếu không có. Nếu tôi có gửi `loinhac.srt`, đặt `vi` hợp với bài hát mới; nếu không, dịch tự nhiên `src`.
+   - `items`: danh sách các đoạn chữ xuất hiện trong video, sắp xếp tăng dần theo `t0`, trong cùng mốc thời gian sắp xếp từ TRÁI SANG PHẢI (`x0` nhỏ trước):
+     + Loại `"dialog"` (lời thoại / suy nghĩ của nhân vật, bất kể màu chữ hay màu bong bóng):
+       ```json
+       {
+         "t0": 3.17,
+         "t1": 5.33,
+         "kind": "dialog",
+         "role_src": "你",
+         "role": "Bạn",
+         "src": "他来真的？",
+         "vi": "Hắn hát nghiêm túc thật à?",
+         "box": [520, 410, 780, 490]
+       }
+       ```
+     + Loại `"label"` (nhãn tên nhân vật, bất kể màu chữ/nền — xuất cho MỌI nhãn tên nhìn thấy trên khung hình, kể cả khi nhân vật đó đang nói hoặc chỉ đứng nhìn):
+       ```json
+       {
+         "t0": 3.17,
+         "t1": 5.33,
+         "kind": "label",
+         "role_src": "你",
+         "role": "Bạn",
+         "box": [590, 620, 680, 675]
+       }
+       ```
+
+3. XỬ LÝ CHỮ ĐỨNG YÊN VS DI CHUYỂN TỪNG KHUNG:
+   - Nếu chữ đứng yên trong suốt `[t0, t1]`: dùng `"box": [x0, y0, x1, y1]`.
+   - Nếu chữ trượt / rung / đi theo nhân vật di chuyển trong `[t0, t1]`: KHÔNG dùng `"box"` tĩnh mà dùng `"keyframes"` liệt kê các mốc đổi vị trí (tối thiểu mốc đầu `t0` và mốc cuối `t1`, thêm mốc giữa nếu đổi hướng/tốc độ):
+     ```json
+     "keyframes": [
+       {"t": 6.00, "box": [180, 390, 360, 460]},
+       {"t": 7.10, "box": [310, 405, 490, 475]},
+       {"t": 8.20, "box": [420, 410, 600, 480]}
+     ]
+     ```
+
+4. QUY TẮC DỊCH & MỐC THỜI GIAN:
+   - Đọc ĐẦY ĐỦ chữ gốc trên hình cho `src` và dịch trọn ý sang `vi`; tuyệt đối KHÔNG tự viết tắt bằng `...` nếu trên hình không có `...`.
+   - Dịch `你` thành `Bạn`; giữ tên `role` ngắn gọn, thống nhất từ đầu đến cuối video.
+   - `vi` tự nhiên, hài hước, ngắn gọn (~5–14 từ/câu) để xếp gọn tối đa 3 dòng.
+   - Nếu video lặp lại cảnh cũ ở đoạn sau: viết lời `vi` MỚI nối tiếp mạch truyện/cảm xúc, không lặp nguyên câu `vi` của đoạn trước.
+   - Nếu có `loinhac.srt`: thoại nhân vật phản ứng khớp nội dung câu hát tại mốc `t0..t1`.
+   - Thời gian `t0, t1` tính bằng giây (số thập phân, làm tròn 2 chữ số), tách đoạn ngay tại điểm chữ xuất hiện, biến mất hoặc đổi nội dung.
+   - Nếu chỉ xem được ảnh lưới khung hình và mốc thời gian có thể lệch ±0.5s, vẫn xuất block JSON chuẩn trước, sau đó ghi chú ngắn bên ngoài block JSON những mốc cần kiểm tra lại.
+
+5. CẤU TRÚC JSON ĐẦU RA BẮT BUỘC:
+```json
+{
+  "coord_space": "norm1000",
+  "logo_box": null,
+  "lyric_box": null,
+  "title": {
+    "src": "...",
+    "vi": "...",
+    "box": [0, 0, 0, 0]
+  },
+  "items": []
+}
+```
+
+Hãy xác nhận ngắn gọn bạn đã hiểu quy tắc, và chờ tôi gửi video (cùng `loinhac.srt` nếu có).
+````
 
 ---
 
@@ -190,6 +280,9 @@ Mặc định xuất cạnh video nguồn; riêng video tải trong `.meme_sub_f
 | :---------------------------------------- | :----------------------------------------- | :------------- | :------------------------------------------------------------------------------ |
 | `--dir`                                   | đường dẫn                                  | `.`            | Thư mục chứa file nguồn                                                         |
 | `--video`, `--dich`, `--loinhac`, `--mp3` | đường dẫn                                  | tự dò          | Chỉ định từng file nguồn riêng                                                  |
+| `--ai-json`                               | đường dẫn                                  | tắt            | File JSON tọa độ từ AI (`norm1000` / `pixel`, bỏ qua dò màu)                    |
+| `--export-grid`                           | flag                                       | tắt            | Xuất ảnh lưới `ai_grid/grid_*.png` kèm thước `0..1000` & mốc giây cho AI đọc    |
+| `--grid-step`                             | số giây                                    | `0.5`          | Khoảng cách giây giữa các khung trong `--export-grid`                           |
 | `--skip-mp3`                              | flag                                       | tắt            | Bỏ qua ghép `nhac.mp3` / nhạc nền B3                                            |
 | `--sync`                                  | flag                                       | tắt            | Cắt đầu video cho khớp độ dài MP3; video ngắn hơn MP3 thì tự lặp (extend)       |
 | `--out-dir`                               | đường dẫn                                  | cùng video     | Thư mục lưu file xuất                                                           |

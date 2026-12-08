@@ -825,3 +825,104 @@ def test_apply_layout_overrides_and_verify(tmp_path):
     # Overridden dialog moved into y=150 (<165) must pass verify_layout without AssertionError
     verify_layout(title_orig, new_tbox, seg_layouts, W, H, s, skip_title=skip_t, skip_bubbles=skip_b)
     assert new_ft is not None and new_t
+
+
+def test_ai_detect_load_step_a_and_keyframes(tmp_path):
+    import json
+    from meme_sub.ai_detect import build_ai_step_a, load_ai_detect, track_ai_bubbles
+    from meme_sub.layout import compute_bubble_box, layout_segment
+
+    W, H, fps = 960, 720, 10.0
+    p = tmp_path / "ai.json"
+    p.write_text(json.dumps({
+        "coord_space": "norm1000",
+        "logo_box": [10, 10, 150, 80],
+        "lyric_box": [350, 150, 650, 220],
+        "title": {"src": "标题", "vi": "Tiêu đề AI", "box": [200, 30, 800, 120]},
+        "items": [
+            {"t0": 0.0, "t1": 2.0, "kind": "dialog", "role": "Bạn", "src": "hi", "vi": "Câu đầu tiên", "box": [360, 360, 620, 430]},
+            {"t0": 0.0, "t1": 4.0, "kind": "label", "role": "Bạn", "keyframes": [
+                {"t": 0.0, "box": [450, 620, 540, 680]},
+                {"t": 4.0, "box": [650, 620, 740, 680]},
+            ]},
+            {"t0": 2.0, "t1": 4.0, "kind": "dialog", "role": "Bạn", "src": "yo", "vi": "Câu thứ hai", "box": [360, 360, 620, 430]},
+        ],
+    }), encoding="utf-8")
+
+    ai = load_ai_detect(str(p), W, H)
+    assert ai["logo_box"] == (10, 7, 144, 58)
+    assert ai["lyric_box"] == (336, 108, 624, 158)
+
+    schedule = list(range(1, 41))
+    diag = []
+    title_cue, title_orig, matched, seg_ai, main_dur, wrap = build_ai_step_a(
+        ai, W, H, fps, 40, [(1, 40)], False, schedule, False, diag=diag,
+    )
+    assert title_cue[2] == "Tiêu đề AI" and len(matched) == 2 and not wrap
+    assert diag == [(1, 20, 1, 1, 1), (21, 40, 1, 1, 1)]
+    # Midpoint of seg 0 (t=1.0s) interpolates label x0=(450+50)=500 norm1000 -> 480px
+    assert matched[0][3][1][1][0] == 480
+
+    draw = ImageDraw.Draw(Image.new("RGBA", (W, H)))
+    f_title = ImageFont.truetype(FONT_UI_BOLD, 25)
+    title_box = compute_bubble_box(draw, "title", title_orig, title_cue[2], f_title, W, H, 1.0)
+    seg_layouts = [(s, e, si, layout_segment(draw, items, W, H, 1.0)) for s, e, si, items in matched]
+    verify_layout(title_orig, title_box, seg_layouts, W, H, 1.0)
+
+    tracks = track_ai_bubbles(
+        list(range(1, 21)), 1, seg_layouts[0][3], seg_ai[0], fps, H, W,
+        title_box=title_box, lyric_floor=0, main_dur=main_dur, wrap_loops=wrap,
+    )
+    # Bubble 1 is the moving label; frame 1 shifts left vs midpoint, frame 20 shifts right
+    assert 1 in tracks and 0 not in tracks
+    assert tracks[1][1][0] < 0 < tracks[1][20][0]
+
+
+def test_layout_low_res_edge_and_lyric_floor_slack():
+    W, H, s = 480, 270, 270 / 720.0
+    draw = ImageDraw.Draw(Image.new("RGBA", (W, H)))
+    title_orig = (103, 15, 379, 46)
+    f_title = ImageFont.truetype(FONT_UI_BOLD, 14)
+    title_box = compute_bubble_box(draw, "title", title_orig, "Tiêu đề mẫu", f_title, W, H, s)
+
+    # Dialog at oy0=78 (>= lyric_floor=61) shifts down so by0 >= 61; label near left edge clamps to edge=4
+    built = layout_segment(
+        draw,
+        [
+            ("dialog", (29, 78, 127, 94), "Non nước nơi này quả thực tuyệt sắc", "Vương An Thạch"),
+            ("label", (26, 204, 72, 221), "Vương An Thạch", None),
+        ],
+        W, H, s,
+    )
+    assert built[0][2][1] >= int(165 * s)
+    assert built[1][2][0] >= 4
+    verify_layout(title_orig, title_box, [(1, 30, 0, built)], W, H, s)
+
+    # check_lyric_band=False allows dialog intentionally placed above 165*s (e.g. --only-a)
+    high_dlg = layout_segment(draw, [("dialog", (120, 48, 300, 62), "Thoại cao", "Bạn")], W, H, s)
+    verify_layout((100, 10, 380, 24), (94, 4, 386, 30), [(1, 30, 0, high_dlg)], W, H, s, check_lyric_band=False)
+
+
+def test_export_ai_grid_and_cli(tmp_path):
+    from pathlib import Path
+    import subprocess
+    from meme_sub.ai_detect import export_ai_grid
+    from meme_sub.cli import main as cli_main
+
+    vid = tmp_path / "videodich.mp4"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-f", "lavfi",
+         "-i", "color=c=gray:s=320x240:r=10:d=1.2", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(vid)],
+        check=True,
+    )
+    out = tmp_path / "custom_grid"
+    (out / "grid_999.png").parent.mkdir(parents=True, exist_ok=True)
+    (out / "grid_999.png").write_bytes(b"stale")
+    res = export_ai_grid(str(vid), str(out), step_sec=0.5, cols=2, rows=2, cell_w=240)
+    assert res["frames"] == 4  # f0, f5, f10, last f11
+    assert res["pages"] == 1
+    assert not (out / "grid_999.png").exists()
+    assert Path(res["files"][0]).is_file()
+
+    cli_main(["--dir", str(tmp_path), "--export-grid", "--grid-step", "0.5"])
+    assert (tmp_path / "ai_grid" / "grid_001.png").is_file()

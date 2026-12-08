@@ -65,11 +65,12 @@ def build_cli_args(data: dict) -> list[str]:
     for key, flag in (
         ("video", "--video"),
         ("dich", "--dich"),
+        ("ai_json", "--ai-json"),
         ("loinhac", "--loinhac"),
         ("mp3", "--mp3"),
         ("out_dir", "--out-dir"),
     ):
-        if mode == "skip_a" and key == "dich":
+        if mode == "skip_a" and key in ("dich", "ai_json"):
             continue
         if mode == "only_a" and key in ("loinhac", "mp3"):
             continue
@@ -159,6 +160,7 @@ def scan_workspace(target_dir: str) -> dict:
     if not os.path.isdir(d):
         raise FileNotFoundError(f"Directory not found: {d}")
     files = {"mp4": [], "srt": [], "mp3": []}
+    ai_json_files: list[str] = []
     for name in sorted(os.listdir(d)):
         full = os.path.join(d, name)
         if not os.path.isfile(full):
@@ -170,13 +172,15 @@ def scan_workspace(target_dir: str) -> dict:
             files["srt"].append(name)
         elif ext == ".mp3":
             files["mp3"].append(name)
+        elif ext == ".json":
+            ai_json_files.append(name)
     downloads = os.path.join(d, MANAGED_DIR, "downloads")
     if os.path.isdir(downloads):
         for name in sorted(os.listdir(downloads)):
             ext = os.path.splitext(name)[1].lower().lstrip(".")
             if ext in files and os.path.isfile(os.path.join(downloads, name)):
                 files[ext].append(os.path.join(MANAGED_DIR, "downloads", name))
-    return {"dir": d, "files": files}
+    return {"dir": d, "files": files, "ai_json_files": ai_json_files}
 
 
 def _resolve_path(path: str, default_dir: str) -> str:
@@ -213,6 +217,50 @@ def save_srt_text(path: str, text: str) -> dict:
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(text.replace("\r\n", "\n"))
     return {"path": path, "saved": True, "size": os.path.getsize(path)}
+
+
+def read_ai_json_text(path: str) -> dict:
+    """Read an AI-detect JSON file for the browser editor, or return a starter template."""
+    if os.path.isfile(path):
+        raw = open(path, "rb").read()
+        text = raw.decode("utf-8-sig", "replace")
+        return {"path": path, "text": text, "exists": True, "size": len(raw)}
+    tmpl = json.dumps(
+        {"coord_space": "norm1000", "logo_box": None, "lyric_box": None, "title": None, "items": []},
+        ensure_ascii=False,
+        indent=2,
+    )
+    return {"path": path, "text": tmpl, "exists": False, "size": len(tmpl.encode("utf-8"))}
+
+
+def save_ai_json_text(path: str, text: str) -> dict:
+    """Validate AI-detect JSON and save as UTF-8, keeping a .bak if overwriting."""
+    if not path.lower().endswith(".json"):
+        raise ValueError("Chỉ cho phép ghi file .json")
+    parsed = json.loads(text)
+    from .ai_detect import parse_ai_detect_dict
+
+    meta = parse_ai_detect_dict(parsed, 960, 720)
+    if os.path.isfile(path):
+        bak = backup_path(path)
+        if not os.path.exists(bak):
+            import shutil
+
+            shutil.copy2(path, bak)
+    parent = os.path.dirname(os.path.abspath(path))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text.replace("\r\n", "\n"))
+    return {
+        "path": path,
+        "saved": True,
+        "size": os.path.getsize(path),
+        "items_count": len(meta["items"]),
+        "has_title": bool(meta["title_text"]),
+        "has_logo_box": meta["logo_box"] is not None,
+        "has_lyric_box": meta["lyric_box"] is not None,
+    }
 
 
 def open_in_notepad(path: str) -> dict:
@@ -357,7 +405,7 @@ def _open_native_dialog(kind: str, initial_dir: str, ext_filter: str) -> str:
         "import json, sys, tkinter as tk; from tkinter import filedialog; "
         "kind, init, ext = sys.argv[1], sys.argv[2], sys.argv[3]; "
         "r = tk.Tk(); r.withdraw(); r.attributes('-topmost', True); "
-        "types = {'mp4':[('Video MP4','*.mp4'),('All','*.*')],'srt':[('Subtitle SRT','*.srt'),('All','*.*')],'mp3':[('Audio MP3','*.mp3'),('All','*.*')]}.get(ext,[('All','*.*')]); "
+        "types = {'mp4':[('Video MP4','*.mp4'),('All','*.*')],'srt':[('Subtitle SRT','*.srt'),('All','*.*')],'json':[('AI Detect JSON','*.json'),('All','*.*')],'mp3':[('Audio MP3','*.mp3'),('All','*.*')]}.get(ext,[('All','*.*')]); "
         "p = filedialog.askdirectory(initialdir=init, parent=r) if kind=='dir' else filedialog.askopenfilename(initialdir=init, filetypes=types, parent=r); "
         "r.destroy(); print(json.dumps(p or ''))"
     )
@@ -576,6 +624,13 @@ class WebHandler(BaseHTTPRequestHandler):
             except Exception as exc:
                 self._send_json({"error": str(exc)}, 400)
             return
+        if parsed.path == "/api/ai-json":
+            try:
+                p = _resolve_path(qs.get("path", [""])[0], self.default_dir)
+                self._send_json(read_ai_json_text(p))
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 400)
+            return
         if parsed.path == "/api/mp3-state":
             try:
                 p = _resolve_path(qs.get("path", [""])[0], self.default_dir)
@@ -659,6 +714,28 @@ class WebHandler(BaseHTTPRequestHandler):
             try:
                 p = _resolve_path(data.get("path", ""), self.default_dir)
                 self._send_json(save_srt_text(p, data.get("text", "")))
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 400)
+            return
+
+        if parsed.path == "/api/ai-json-save":
+            try:
+                p = _resolve_path(data.get("path", ""), self.default_dir)
+                self._send_json(save_ai_json_text(p, data.get("text", "")))
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 400)
+            return
+
+        if parsed.path == "/api/export-grid":
+            try:
+                from .ai_detect import export_ai_grid
+
+                work_dir = os.path.abspath(data.get("dir") or self.default_dir)
+                video = _resolve_path(data.get("video") or "videodich.mp4", work_dir)
+                out_dir_raw = (data.get("out_dir") or "").strip()
+                base_out = _resolve_path(out_dir_raw, work_dir) if out_dir_raw else work_dir
+                step_sec = float(data.get("step_sec") or 0.5)
+                self._send_json(export_ai_grid(video, os.path.join(base_out, "ai_grid"), step_sec=step_sec))
             except Exception as exc:
                 self._send_json({"error": str(exc)}, 400)
             return

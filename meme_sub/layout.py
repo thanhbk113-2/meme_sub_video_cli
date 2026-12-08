@@ -66,13 +66,16 @@ def compute_bubble_box(
     by0 = round(cy - req_h / 2.0)
     by1 = by0 + round(req_h)
 
-    edge = max(2, int(round((4 if kind == "title" else 8) * s_scale)))
+    edge = max(2, int(round(4 * s_scale))) if kind == "title" else max(4, int(round(8 * s_scale)))
     req_pad = max(3, int(round(6 * s_scale)))
     bx0, by0, bx1, by1 = int(bx0), int(by0), int(bx1), int(by1)
     lim_l = min(edge, max(0, ox0 - req_pad))
     lim_r = max(W - edge, min(W - 1, ox1 + req_pad))
     lim_t = min(edge, max(0, oy0 - req_pad))
     lim_b = max(H - edge, min(H - 1, oy1 + req_pad))
+    if kind == "dialog":
+        pt = min(req_pad, oy0)
+        lim_t = max(lim_t, min(int(165 * s_scale), max(0, oy0 - pt)))
     if bx0 < lim_l:
         shift = min(lim_l - bx0, max(0, (ox0 - req_pad) - bx0))
         bx0 += shift; bx1 += shift
@@ -80,7 +83,7 @@ def compute_bubble_box(
         shift = min(bx1 - lim_r, max(0, bx1 - (ox1 + req_pad)))
         bx0 -= shift; bx1 -= shift
     if by0 < lim_t:
-        shift = min(lim_t - by0, max(0, (oy0 - req_pad) - by0))
+        shift = min(lim_t - by0, max(0, (oy0 - req_pad) - by0), max(0, lim_b - by1))
         by0 += shift; by1 += shift
     if by1 > lim_b:
         shift = min(by1 - lim_b, max(0, by1 - (oy1 + req_pad)))
@@ -229,6 +232,7 @@ def verify_layout(
     s_scale: float,
     skip_title: bool = False,
     skip_bubbles: set[tuple[int, int]] | None = None,
+    check_lyric_band: bool = True,
 ) -> None:
     req_pad = max(3, int(round(6 * s_scale)))
     title_edge = max(2, int(round(4 * s_scale)))
@@ -255,7 +259,8 @@ def verify_layout(
             _assert_box_bounds(box, orig, req_pad, edge, W, H, f"Frames {s}-{e} '{text}'")
             if kind == "dialog":
                 assert len(text.split("\n")) <= 3, f"Frames {s}-{e} '{text}' exceeds 3 lines"
-                assert by0 >= lyric_floor, f"Frames {s}-{e} '{text}' encroaches lyric band y<{lyric_floor}"
+                if check_lyric_band:
+                    assert by0 >= lyric_floor, f"Frames {s}-{e} '{text}' encroaches lyric band y<{lyric_floor}"
         for i in range(len(boxes)):
             for j in range(i + 1, len(boxes)):
                 if overridden[i] or overridden[j]:
