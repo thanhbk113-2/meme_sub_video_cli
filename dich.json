@@ -1,256 +1,236 @@
 {
   "coord_space": "norm1000",
-  "logo_box": null,
-  "lyric_box": [435, 280, 588, 536],
+  "logo_box": [35, 45, 300, 115],
+  "lyric_box": [290, 700, 700, 785],
   "title": {
-    "src": "当你穿越回北宋唱...",
-    "vi": "Khi bạn xuyên không về thời Tống và hát Vừa hận vừa yêu...",
-    "box": [288, 110, 714, 208]
+    "src": "当穿越到古代唱《半壶纱》给皇帝听",
+    "vi": "Xuyên không hát Story Of A Warrior cho Vua nghe",
+    "box": [70, 10, 930, 115]
   },
   "items": [
     {
-      "t0": 0.00,
-      "t1": 1.53,
+      "t0": 0.0,
+      "t1": 4.25,
       "kind": "dialog",
-      "role_src": "你",
-      "role": "Bạn",
-      "src": "这景色简直太美了",
-      "vi": "Cảnh sắc nơi này đẹp đến nao lòng!",
-      "box": [400, 518, 618, 586]
+      "role_src": "太监",
+      "role": "Thái giám",
+      "src": "*唱法有些怪异",
+      "vi": "Cách hát này nghe lạ quá",
+      "box": [55, 235, 315, 315]
     },
     {
-      "t0": 0.00,
-      "t1": 4.00,
+      "t0": 0.0,
+      "t1": 8.3,
       "kind": "label",
-      "role_src": "你",
-      "role": "Bạn",
-      "box": [490, 775, 575, 835]
+      "role_src": "太监",
+      "role": "Thái giám",
+      "box": [150, 690, 285, 770]
     },
     {
-      "t0": 1.53,
-      "t1": 4.00,
+      "t0": 0.0,
+      "t1": 4.25,
       "kind": "dialog",
-      "role_src": "你",
-      "role": "Bạn",
-      "src": "唱一首我最爱的歌吧",
-      "vi": "Làm một bài tủ chill giữa non xanh nào!",
-      "box": [392, 518, 625, 586]
+      "role_src": "皇上",
+      "role": "Hoàng Thượng",
+      "src": "*此人来自何处",
+      "vi": "Tên này từ đâu tới?",
+      "box": [305, 130, 625, 210]
     },
     {
-      "t0": 4.00,
-      "t1": 5.23,
-      "kind": "dialog",
-      "role_src": "王安石",
-      "role": "Vương An Thạch",
-      "src": "这里的景色太美了",
-      "vi": "Phong cảnh chốn này thật quá tuyệt mỹ!",
-      "box": [96, 412, 304, 480]
-    },
-    {
-      "t0": 4.00,
-      "t1": 8.37,
+      "t0": 0.0,
+      "t1": 8.3,
       "kind": "label",
-      "role_src": "王安石",
-      "role": "Vương An Thạch",
-      "box": [180, 656, 302, 748]
+      "role_src": "皇上",
+      "role": "Hoàng Thượng",
+      "box": [380, 480, 485, 555]
     },
     {
-      "t0": 5.23,
-      "t1": 6.50,
+      "t0": 0.0,
+      "t1": 4.25,
       "kind": "dialog",
-      "role_src": "王安石",
-      "role": "Vương An Thạch",
-      "src": "悬空千丈素流分...",
-      "vi": "Ngàn trượng treo cao dòng bạc rẽ...",
-      "box": [98, 405, 326, 488]
+      "role_src": "太监",
+      "role": "Thái giám",
+      "src": "*回禀陛下",
+      "vi": "Khải bẩm bệ hạ",
+      "box": [660, 240, 885, 325]
     },
     {
-      "t0": 6.50,
-      "t1": 8.37,
-      "kind": "dialog",
-      "role_src": "王安石",
-      "role": "Vương An Thạch",
-      "src": "这吟咏的也太好了",
-      "vi": "Trời ơi, câu thơ mình xuất thần quá đi!",
-      "box": [98, 405, 326, 488]
-    },
-    {
-      "t0": 8.37,
-      "t1": 11.84,
+      "t0": 0.0,
+      "t1": 8.3,
       "kind": "label",
-      "role_src": "你",
-      "role": "Bạn",
-      "box": [490, 775, 575, 835]
+      "role_src": "太监",
+      "role": "Thái giám",
+      "box": [745, 630, 880, 715]
     },
     {
-      "t0": 11.84,
-      "t1": 13.25,
+      "t0": 4.25,
+      "t1": 8.3,
       "kind": "dialog",
-      "role_src": "王安石",
-      "role": "Vương An Thạch",
-      "src": "这词也太好了",
-      "vi": "Ca từ đâu mà nghe thấm thía thế này!",
-      "box": [120, 415, 280, 480]
+      "role_src": "太监",
+      "role": "Thái giám",
+      "src": "*与我朝唱法不同",
+      "vi": "Hát kiểu gì khác triều ta",
+      "box": [50, 230, 325, 315]
     },
     {
-      "t0": 11.84,
-      "t1": 17.05,
+      "t0": 4.25,
+      "t1": 8.3,
+      "kind": "dialog",
+      "role_src": "太监",
+      "role": "Thái giám",
+      "src": "*此人说是来自中国",
+      "vi": "Hắn kể chuyện chiến binh",
+      "box": [615, 240, 935, 325]
+    },
+    {
+      "t0": 8.3,
+      "t1": 12.25,
+      "kind": "dialog",
+      "role_src": "太监",
+      "role": "Thái giám",
+      "src": "*不会是在施展什么妖法吧",
+      "vi": "Hay là đang niệm yêu thuật?",
+      "box": [50, 210, 325, 320]
+    },
+    {
+      "t0": 8.3,
+      "t1": 25.3,
       "kind": "label",
-      "role_src": "王安石",
-      "role": "Vương An Thạch",
-      "keyframes": [
-        {"t": 11.84, "box": [180, 665, 290, 750]},
-        {"t": 13.25, "box": [180, 665, 290, 750]},
-        {"t": 13.50, "box": [180, 700, 290, 768]},
-        {"t": 15.75, "box": [180, 700, 290, 768]},
-        {"t": 15.83, "box": [135, 685, 230, 760]},
-        {"t": 15.97, "box": [105, 710, 200, 778]},
-        {"t": 16.13, "box": [73, 740, 172, 815]},
-        {"t": 16.30, "box": [46, 778, 150, 860]},
-        {"t": 16.50, "box": [30, 822, 130, 898]},
-        {"t": 16.70, "box": [8, 870, 110, 948]},
-        {"t": 16.90, "box": [0, 918, 80, 985]},
-        {"t": 17.05, "box": [0, 930, 55, 998]}
-      ]
+      "role_src": "太监",
+      "role": "Thái giám",
+      "box": [145, 690, 275, 775]
     },
     {
-      "t0": 14.51,
-      "t1": 15.91,
+      "t0": 8.3,
+      "t1": 12.25,
       "kind": "dialog",
-      "role_src": "王安石",
-      "role": "Vương An Thạch",
-      "src": "我倒要看看是何方神圣",
-      "vi": "Ta phải qua xem cao nhân phương nào hát!",
-      "box": [40, 408, 300, 488]
+      "role_src": "皇上",
+      "role": "Hoàng Thượng",
+      "src": "*中国?",
+      "vi": "Chiến binh?",
+      "box": [375, 125, 540, 205]
     },
     {
-      "t0": 17.20,
-      "t1": 29.86,
+      "t0": 8.3,
+      "t1": 25.3,
       "kind": "label",
-      "role_src": "你",
-      "role": "Bạn",
-      "box": [490, 775, 575, 835]
+      "role_src": "皇上",
+      "role": "Hoàng Thượng",
+      "box": [375, 485, 490, 565]
     },
     {
-      "t0": 17.80,
-      "t1": 25.86,
+      "t0": 8.3,
+      "t1": 40.2,
       "kind": "label",
-      "role_src": "王安石",
-      "role": "Vương An Thạch",
-      "keyframes": [
-        {"t": 17.80, "box": [0, 955, 72, 1000]},
-        {"t": 18.02, "box": [0, 952, 88, 1000]},
-        {"t": 18.52, "box": [28, 938, 128, 998]},
-        {"t": 19.02, "box": [92, 918, 198, 982]},
-        {"t": 19.32, "box": [145, 888, 250, 952]},
-        {"t": 25.86, "box": [145, 888, 250, 952]}
-      ]
+      "role_src": "太监",
+      "role": "Thái giám",
+      "box": [750, 650, 875, 730]
     },
     {
-      "t0": 19.32,
-      "t1": 20.58,
+      "t0": 12.25,
+      "t1": 15.8,
       "kind": "dialog",
-      "role_src": "王安石",
-      "role": "Vương An Thạch",
-      "src": "这是什么穿着？",
-      "vi": "Áo mũ kiểu gì mà lạ lùng thế này?",
-      "box": [102, 635, 278, 708]
+      "role_src": "皇上",
+      "role": "Hoàng Thượng",
+      "src": "*细说一下",
+      "vi": "Nói kỹ xem nào",
+      "box": [355, 130, 555, 210]
     },
     {
-      "t0": 20.58,
-      "t1": 22.15,
+      "t0": 15.8,
+      "t1": 19.3,
       "kind": "dialog",
-      "role_src": "王安石",
-      "role": "Vương An Thạch",
-      "src": "这看起来也不像北宋的啊",
-      "vi": "Nhìn trang phục đâu giống người Bắc Tống?",
-      "box": [45, 635, 340, 710]
+      "role_src": "太监",
+      "role": "Thái giám",
+      "src": "*他说此国家繁荣昌盛",
+      "vi": "Hắn bảo chàng vượt máu lệ",
+      "box": [595, 260, 975, 340]
     },
     {
-      "t0": 22.15,
-      "t1": 24.42,
+      "t0": 19.3,
+      "t1": 22.3,
       "kind": "dialog",
-      "role_src": "王安石",
-      "role": "Vương An Thạch",
-      "src": "这难道就是仙人？",
-      "vi": "Chẳng lẽ vị này chính là thần tiên hạ phàm?",
-      "box": [90, 608, 298, 682]
+      "role_src": "太监",
+      "role": "Thái giám",
+      "src": "*人民安居乐业",
+      "vi": "Dẫu kẻ thù đánh tơi tả",
+      "box": [625, 260, 935, 340]
     },
     {
-      "t0": 24.42,
-      "t1": 25.86,
+      "t0": 22.3,
+      "t1": 25.3,
       "kind": "dialog",
-      "role_src": "王安石",
-      "role": "Vương An Thạch",
-      "src": "仙人还收徒吗？",
-      "vi": "Tiên nhân ơi, người có nhận đồ đệ không?",
-      "box": [92, 545, 295, 625]
+      "role_src": "太监",
+      "role": "Thái giám",
+      "src": "*没有外敌敢欺负",
+      "vi": "Vẫn đứng dậy đầy hy vọng",
+      "box": [610, 260, 950, 340]
     },
     {
-      "t0": 25.86,
-      "t1": 27.39,
+      "t0": 25.3,
+      "t1": 29.3,
       "kind": "dialog",
-      "role_src": "你",
-      "role": "Bạn",
-      "src": "这景色简直太美了",
-      "vi": "Cảnh đẹp thế này bảo sao người xưa mê mẩn!",
-      "box": [400, 518, 618, 586]
+      "role_src": "太监",
+      "role": "Thái giám",
+      "src": "*真有如此令人向往之地吗",
+      "vi": "Vết sẹo thế vẫn đứng dậy?",
+      "box": [40, 215, 315, 310]
     },
     {
-      "t0": 27.39,
-      "t1": 29.86,
-      "kind": "dialog",
-      "role_src": "你",
-      "role": "Bạn",
-      "src": "唱一首我最爱的歌吧",
-      "vi": "Quẩy thêm khúc nữa cho cả Bắc Tống nghe!",
-      "box": [392, 518, 625, 586]
-    },
-    {
-      "t0": 29.86,
-      "t1": 31.10,
-      "kind": "dialog",
-      "role_src": "王安石",
-      "role": "Vương An Thạch",
-      "src": "这里的景色太美了",
-      "vi": "Đứng bên thác này ngắm cảnh vẫn cứ mê!",
-      "box": [96, 412, 304, 480]
-    },
-    {
-      "t0": 29.86,
-      "t1": 34.23,
+      "t0": 25.3,
+      "t1": 40.2,
       "kind": "label",
-      "role_src": "王安石",
-      "role": "Vương An Thạch",
-      "box": [180, 656, 302, 748]
+      "role_src": "太监",
+      "role": "Thái giám",
+      "box": [145, 700, 260, 775]
     },
     {
-      "t0": 31.10,
-      "t1": 32.36,
+      "t0": 25.3,
+      "t1": 28.8,
       "kind": "dialog",
-      "role_src": "王安石",
-      "role": "Vương An Thạch",
-      "src": "悬空千丈素流分...",
-      "vi": "Thác bạc ngàn trượng lơ lửng tuôn rơi...",
-      "box": [98, 405, 326, 488]
+      "role_src": "皇上",
+      "role": "Hoàng Thượng",
+      "src": "*真有如此美好之地?",
+      "vi": "Kiên cường đến thế sao?",
+      "box": [300, 130, 645, 210]
     },
     {
-      "t0": 32.36,
-      "t1": 34.23,
-      "kind": "dialog",
-      "role_src": "王安石",
-      "role": "Vương An Thạch",
-      "src": "这吟咏的也太好了",
-      "vi": "Vừa nghe nhạc tiên vừa ngâm thơ quá đã!",
-      "box": [98, 405, 326, 488]
-    },
-    {
-      "t0": 34.23,
-      "t1": 35.37,
+      "t0": 25.3,
+      "t1": 40.2,
       "kind": "label",
-      "role_src": "你",
-      "role": "Bạn",
-      "box": [490, 775, 575, 835]
+      "role_src": "皇上",
+      "role": "Hoàng Thượng",
+      "box": [375, 500, 490, 575]
+    },
+    {
+      "t0": 28.8,
+      "t1": 33.3,
+      "kind": "dialog",
+      "role_src": "皇上",
+      "role": "Hoàng Thượng",
+      "src": "*从歌声中听出了大国之风",
+      "vi": "Nghe ra khí phách anh hùng",
+      "box": [200, 130, 735, 210]
+    },
+    {
+      "t0": 33.3,
+      "t1": 37.8,
+      "kind": "dialog",
+      "role_src": "太监",
+      "role": "Thái giám",
+      "src": "*此生还有机会见识此国吗",
+      "vi": "Đời này có dịp gặp họ không?",
+      "box": [45, 215, 300, 310]
+    },
+    {
+      "t0": 33.3,
+      "t1": 40.2,
+      "kind": "dialog",
+      "role_src": "皇上",
+      "role": "Hoàng Thượng",
+      "src": "*有机会定要交好",
+      "vi": "Có dịp nhất định kết giao",
+      "box": [295, 130, 645, 210]
     }
   ]
 }

@@ -1,47 +1,44 @@
 1
-00:00:00,200 --> 00:00:02,700
-Nên xin em đừng phản bội anh
-
+00:00:00,200 --> 00:00:02,000
+I'll tell you
+Tôi sẽ kể bạn nghe
 2
-00:00:02,750 --> 00:00:05,200
-Cho bao nhiêu nỗi đau kia thêm dài
-
+00:00:02,000 --> 00:00:06,200
+the story of a warrior
+câu chuyện về một chiến binh
 3
-00:00:05,250 --> 00:00:07,700
-Anh đau trong lòng vì nhạt phai
-
+00:00:06,200 --> 00:00:10,300
+Who fought the fight of love
+Người đã chiến đấu vì tình yêu
 4
-00:00:07,750 --> 00:00:10,200
-Em có nghĩ mình sẽ quay lại
-
+00:00:10,300 --> 00:00:13,200
+With every wound he wore
+Mang trên mình bao vết thương
 5
-00:00:10,250 --> 00:00:12,700
-Có phải anh vừa hận vừa yêu
-
+00:00:13,200 --> 00:00:15,000
+He raised his sword
+Anh vung cao thanh kiếm
 6
-00:00:12,750 --> 00:00:15,200
-Có phải anh luôn luôn nuông chiều
-
+00:00:15,000 --> 00:00:19,600
+and marched through tears and blood
+và tiến bước qua máu và nước mắt
 7
-00:00:15,250 --> 00:00:17,700
-Nên em coi là điều hiển nhiên
-
+00:00:19,600 --> 00:00:22,200
+And though his foes left him broken
+Và dẫu quân thù khiến anh vụn vỡ
 8
-00:00:17,750 --> 00:00:20,200
-Nên em coi là rác ven đường
-
+00:00:22,200 --> 00:00:26,000
+He arose with a hope inside his heart
+Anh vẫn đứng dậy với niềm hy vọng trong tim
 9
-00:00:20,250 --> 00:00:22,700
-Có phải anh vừa hận vừa yêu
-
+00:00:26,000 --> 00:00:28,500
+Right through the scars
+Vượt qua những vết sẹo
 10
-00:00:22,750 --> 00:00:25,200
-Có phải anh luôn luôn nuông chiều
-
+00:00:28,500 --> 00:00:34,000
+Now they tell the story of a warrior
+Giờ đây người ta kể lại câu chuyện về một chiến binh
 11
-00:00:25,250 --> 00:00:27,700
-Nên em coi là điều hiển nhiên
-
-12
-00:00:27,750 --> 00:00:31,500
-Nên em coi là rác ven đường
+00:00:34,000 --> 00:00:39,200
+Who fought the fight, who fought the fight of love
+Người đã chiến đấu, đã chiến đấu vì tình yêu

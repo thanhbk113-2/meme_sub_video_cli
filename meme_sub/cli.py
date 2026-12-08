@@ -19,7 +19,15 @@ from .detector import (
     shift_cues,
     write_dialog_srt,
 )
-from .layout import compute_bubble_box, fit_text_in_box, layout_segment, measure_multiline, verify_layout
+from .layout import (
+    _assert_box_bounds,
+    compute_bubble_box,
+    fit_text_in_box,
+    layout_segment,
+    measure_multiline,
+    verify_layout,
+    wrap_text,
+)
 from .logo_clean import clean_logo_dir, detect_logo_box
 from .lyric_erase import count_lyric_pixels, erase_frame_lyrics, find_clean_refs
 from .probe import (
@@ -212,6 +220,30 @@ def _prepare_frames_and_scenes(video_path: str, meta: dict, trim_sec: float, wor
     return raw_dir, n_frames, scenes, loops, capcut, cacheable, analysis_path, cached
 
 
+def _fit_title_bubble(ddraw, title_orig: tuple[int, int, int, int], title_text: str, W: int, H: int, s_scale: float):
+    """Auto-shrink and wrap title text so its centered bubble fits inside safe frame margins."""
+    if not title_text:
+        f_title = ImageFont.truetype(FONT_TITLE, max(14, int(round(34 * s_scale))))
+        return "", f_title, (0, 0, 1, 1)
+    req_pad = max(3, int(round(6 * s_scale)))
+    title_edge = max(2, int(round(4 * s_scale)))
+    max_w = max(120, W - 2 * title_edge - int(round(28 * s_scale)))
+    clean_src = title_text.replace("\n", " ")
+    last = None
+    for pt in (34, 30, 26, 22, 18, 16, 14):
+        f_title = ImageFont.truetype(FONT_TITLE, max(10, int(round(pt * s_scale))))
+        for lines_lim in (1, 2, 3):
+            cand_txt = wrap_text(ddraw, clean_src, f_title, max_w=max_w, max_lines=lines_lim)
+            title_box = compute_bubble_box(ddraw, "title", title_orig, cand_txt, f_title, W, H, s_scale)
+            last = (cand_txt, f_title, title_box)
+            try:
+                _assert_box_bounds(title_box, title_orig, req_pad, title_edge, W, H, "Title", centered=True)
+                return cand_txt, f_title, title_box
+            except AssertionError:
+                continue
+    return last
+
+
 def _layout_step_a(
     W: int,
     H: int,
@@ -224,14 +256,13 @@ def _layout_step_a(
 
     dummy = Image.new("RGBA", (W, H))
     ddraw = ImageDraw.Draw(dummy)
-    f_title = ImageFont.truetype(FONT_TITLE, max(14, int(round(34 * s_scale))))
-    title_box = (
-        compute_bubble_box(ddraw, "title", title_orig, title_cue[2], f_title, W, H, s_scale)
-        if title_cue[2]
-        else (0, 0, 1, 1)
-    )
-    seg_layouts = [(s, e, si, layout_segment(ddraw, items, W, H, s_scale)) for s, e, si, items in matched]
-    return title_orig, title_box, f_title, ddraw, seg_layouts
+    title_text, f_title, title_box = _fit_title_bubble(ddraw, title_orig, title_cue[2], W, H, s_scale)
+    t_box_for_seg = title_box if title_text else None
+    seg_layouts = [
+        (s, e, si, layout_segment(ddraw, items, W, H, s_scale, title_box=t_box_for_seg))
+        for s, e, si, items in matched
+    ]
+    return title_orig, title_box, f_title, ddraw, seg_layouts, title_text
 
 
 def _clamp_box(raw, W: int, H: int) -> tuple[int, int, int, int]:
@@ -387,14 +418,14 @@ def analyze_step_a_for_ui(payload: dict) -> dict:
         title_cue, ai_title_orig, matched, _, _, _ = build_ai_step_a(
             ai_data, W, H, fps, n_frames, scenes, capcut, schedule, extended, trim_sec, diag=diag,
         )
-        title_orig, title_box, _, _, seg_layouts = _layout_step_a(
+        title_orig, title_box, _, _, seg_layouts, title_text = _layout_step_a(
             W, H, s_scale, title_cue, matched, ai_title_orig,
         )
         warning = None
         try:
             verify_layout(
                 title_orig, title_box, seg_layouts, W, H, s_scale,
-                skip_title=(not title_cue[2]), check_lyric_band=bool(lyrics),
+                skip_title=(not title_text), check_lyric_band=bool(lyrics), strict_overlap=True,
             )
         except AssertionError as exc:
             warning = str(exc)
@@ -431,7 +462,7 @@ def analyze_step_a_for_ui(payload: dict) -> dict:
             "fps": round(fps, 3),
             "trim_sec": round(trim_sec, 3),
             "title": {
-                "text": title_cue[2],
+                "text": title_text,
                 "orig": [int(v) for v in title_orig],
                 "box": [int(v) for v in title_box],
             },
@@ -501,6 +532,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--box", nargs=4, type=int, default=None, metavar=("X0", "Y0", "X1", "Y1"), help="Manual logo box for Step E.")
     ap.add_argument("--lyric-box", nargs=4, type=int, default=None, metavar=("X0", "Y0", "X1", "Y1"), help="Manual lyric erase box for Step C.")
     ap.add_argument("--layout-json", default=None, help="JSON file overriding auto-laid-out title/bubble boxes.")
+    ap.add_argument("--strict-layout", action="store_true", help="Abort on bubble core overlap instead of warning.")
     ap.add_argument("--preview-only", action="store_true", help="Save sample preview PNGs instead of encoding MP4.")
     ap.add_argument("--export-grid", action="store_true", help="Export storyboard PNGs with 0..1000 coordinate rulers for AI reading.")
     ap.add_argument("--grid-step", type=float, default=0.5, help="Seconds between frames in --export-grid (default: 0.5).")
@@ -635,10 +667,9 @@ def main(argv: list[str] | None = None) -> None:
             title_cue, ai_title_orig, matched, seg_ai_items, ai_main_dur, ai_wrap_loops = build_ai_step_a(
                 ai_data, W, H, fps, n_frames, scenes, capcut, schedule, extended, trim_sec,
             )
-            title_orig, title_box, f_title, ddraw, seg_layouts = _layout_step_a(
+            title_orig, title_box, f_title, ddraw, seg_layouts, title_text = _layout_step_a(
                 W, H, s_scale, title_cue, matched, ai_title_orig,
             )
-            title_text = title_cue[2]
             skip_title, skip_bubbles = (not title_text), set()
             if args.layout_json:
                 title_text, title_box, f_title, skip_title, skip_bubbles = _apply_layout_overrides(
@@ -650,6 +681,7 @@ def main(argv: list[str] | None = None) -> None:
                 verify_layout(
                     title_orig, title_box, seg_layouts, W, H, s_scale,
                     skip_title=skip_title, skip_bubbles=skip_bubbles, check_lyric_band=do_b,
+                    strict_overlap=args.strict_layout,
                 )
             except AssertionError as exc:
                 import re as _re
