@@ -14,12 +14,9 @@ from PIL import Image, ImageFont
 from .ai_detect import build_ai_step_a, export_ai_grid, load_ai_detect, track_ai_bubbles
 from .audio_mux import AUDIO_FILTERS, build_ffmpeg_cmd, compute_schedule
 from .detector import (
-    detect_title_box,
-    match_cues_to_subsegments,
-    parse_dialog_srt,
+    fmt_srt_time,
     parse_lyric_srt,
     shift_cues,
-    track_moving_bubbles,
     write_dialog_srt,
 )
 from .layout import compute_bubble_box, fit_text_in_box, layout_segment, measure_multiline, verify_layout
@@ -38,9 +35,9 @@ from .probe import (
     read_frame,
     show_progress,
     split_scenes,
-    split_subsegments,
 )
 from .renderer import (
+    FONT_DIALOG,
     FONT_LYRIC_VI,
     FONT_LYRIC_ZH,
     FONT_UI_BOLD,
@@ -65,14 +62,13 @@ def resolve_inputs(args, exit_on_error: bool = True) -> dict:
     video = args.video or os.path.join(d, "videodich.mp4")
     if not os.path.isfile(video):
         _fail(f"Missing input video: {video}")
-    dich = args.dich or (os.path.join(d, "dich.srt") if os.path.isfile(os.path.join(d, "dich.srt")) else None)
-    ai_json = getattr(args, "ai_json", None)
+    ai_json = getattr(args, "ai_json", None) or (
+        os.path.join(d, "dich.json") if os.path.isfile(os.path.join(d, "dich.json")) else None
+    )
     if ai_json and not os.path.isfile(ai_json):
         _fail(f"Missing AI detect JSON: {ai_json}")
-    if not args.skip_a and not getattr(args, "export_grid", False) and not dich and not ai_json:
-        _fail("Missing required dich.srt (pass --dich <file>, --ai-json <file>, or --skip-a).")
-    if dich and not os.path.isfile(dich):
-        _fail(f"Missing dich.srt: {dich}")
+    if not args.skip_a and not getattr(args, "export_grid", False) and not ai_json:
+        _fail("Missing required dich.json (pass --ai-json <file> or --skip-a).")
     if getattr(args, "only_a", False):
         loinhac, mp3 = None, None
     else:
@@ -80,7 +76,7 @@ def resolve_inputs(args, exit_on_error: bool = True) -> dict:
         mp3 = None if getattr(args, "skip_mp3", False) else (
             args.mp3 or (os.path.join(d, "nhac.mp3") if os.path.isfile(os.path.join(d, "nhac.mp3")) else None)
         )
-    return {"dir": d, "video": video, "dich": dich, "ai_json": ai_json, "loinhac": loinhac, "mp3": mp3}
+    return {"dir": d, "video": video, "ai_json": ai_json, "loinhac": loinhac, "mp3": mp3}
 
 
 def build_output_paths(
@@ -120,10 +116,10 @@ def build_output_paths(
     suffix = "_" + "_".join(tags) if tags else "_out"
     out_mp4 = os.path.join(target_dir, f"{stem}{suffix}.mp4")
     out_srt = os.path.join(target_dir, f"{stem}_vietsub.srt")
-    # Never overwrite input SRTs
-    for src_srt in (inp["dich"], inp["loinhac"]):
-        if src_srt and os.path.abspath(src_srt) == os.path.abspath(out_srt):
-            out_srt = os.path.join(target_dir, f"{stem}_vietsub_out.srt")
+    # Never overwrite input SRT
+    src_srt = inp.get("loinhac")
+    if src_srt and os.path.abspath(src_srt) == os.path.abspath(out_srt):
+        out_srt = os.path.join(target_dir, f"{stem}_vietsub_out.srt")
     return out_mp4, out_srt
 
 
@@ -215,68 +211,16 @@ def _prepare_frames_and_scenes(video_path: str, meta: dict, trim_sec: float, wor
     return raw_dir, n_frames, scenes, loops, capcut, cacheable, analysis_path, cached
 
 
-def _match_step_a(
-    src_dir: str,
-    H: int,
-    fps: float,
-    n_frames: int,
-    scenes: list[tuple[int, int]],
-    capcut: bool,
-    schedule: list[int],
-    extended: bool,
-    dich_path: str,
-    trim_sec: float,
-    labels_str: str | None,
-    diag: list | None = None,
-    diag_unmatched: list | None = None,
-):
-    title_cue, dialog_cues = parse_dialog_srt(dich_path)
-    if trim_sec > 0:
-        dialog_cues = shift_cues(dialog_cues, trim_sec)
-    subsegments = split_subsegments(src_dir, scenes, H)
-    capcut_frames = (scenes[-1][1] - scenes[-1][0] + 1) if capcut else 0
-    main_n = n_frames - capcut_frames
-    main_dur = main_n / fps
-    ext_subs = []
-    if not extended:
-        ext_subs = [(s, e, s, e, si) for s, e, si in subsegments]
-    else:
-        main_subs = [(s, e, si) for s, e, si in subsegments if e <= main_n]
-        pos = 0
-        loop_n = len(schedule) - capcut_frames
-        while pos < loop_n:
-            for ms, me, si in main_subs:
-                if pos >= loop_n:
-                    break
-                span = min(me - ms + 1, loop_n - pos)
-                ext_subs.append((pos + 1, pos + span, ms, ms + span - 1, si))
-                pos += span
-        if capcut_frames > 0:
-            ext_subs.append((loop_n + 1, len(schedule), main_n + 1, n_frames, len(scenes) - 1))
-
-    extra_labels = [x.strip() for x in labels_str.split(",") if x.strip()] if labels_str else None
-    matched = match_cues_to_subsegments(
-        subsegments, src_dir, H, fps, dialog_cues, main_dur,
-        total_subsegments=ext_subs if extended else None,
-        extra_labels=extra_labels,
-        diag=diag,
-        diag_unmatched=diag_unmatched,
-    )
-    return title_cue, matched
-
-
 def _layout_step_a(
-    src_dir: str,
     W: int,
     H: int,
     s_scale: float,
     title_cue,
     matched,
-    title_orig_override: tuple[int, int, int, int] | None = None,
+    title_orig: tuple[int, int, int, int],
 ):
     from PIL import ImageDraw
 
-    title_orig = title_orig_override if title_orig_override is not None else detect_title_box(src_dir, H, W)
     dummy = Image.new("RGBA", (W, H))
     ddraw = ImageDraw.Draw(dummy)
     f_title = ImageFont.truetype(FONT_UI_BOLD, max(14, int(round(25 * s_scale))))
@@ -348,7 +292,7 @@ def _apply_layout_overrides(
             pad_y = int(round((9 if kind == "dialog" else 6) * s_scale))
             clean_txt = txt.replace("\n", " ") if kind == "dialog" else txt
             new_txt, new_font = fit_text_in_box(
-                ddraw, clean_txt, new_box, FONT_UI_BOLD, 22, 12, pad_x, pad_y, s_scale,
+                ddraw, clean_txt, new_box, FONT_DIALOG if kind == "dialog" else FONT_UI_BOLD, 22, 12, pad_x, pad_y, s_scale,
                 max_lines=4 if kind == "dialog" else 2,
                 allow_wrap=(kind == "dialog"),
             )
@@ -375,7 +319,7 @@ def _apply_layout_overrides(
                 pad_x = int(round((14 if kind == "dialog" else 12) * s_scale))
                 pad_y = int(round((9 if kind == "dialog" else 6) * s_scale))
                 new_txt, new_font = fit_text_in_box(
-                    ddraw, txt.replace("\n", " "), new_box, FONT_UI_BOLD, 22, 12, pad_x, pad_y, s_scale,
+                    ddraw, txt.replace("\n", " "), new_box, FONT_DIALOG if kind == "dialog" else FONT_UI_BOLD, 22, 12, pad_x, pad_y, s_scale,
                     max_lines=4 if kind == "dialog" else 2,
                     allow_wrap=(kind == "dialog"),
                 )
@@ -405,7 +349,6 @@ def analyze_step_a_for_ui(payload: dict) -> dict:
     args = SimpleNamespace(
         dir=work_dir,
         video=_in_work(payload.get("video")),
-        dich=_in_work(payload.get("dich")),
         ai_json=_in_work(payload.get("ai_json")),
         loinhac=_in_work(payload.get("loinhac")),
         mp3=_in_work(payload.get("mp3")),
@@ -413,14 +356,13 @@ def analyze_step_a_for_ui(payload: dict) -> dict:
         only_a=only_a,
         skip_mp3=skip_mp3,
         loop_mode=payload.get("loop_mode", "extend"),
-        labels=(payload.get("labels") or "").strip() or None,
         sync=bool(payload.get("sync")) and not only_a and not skip_mp3,
     )
     inp = resolve_inputs(args, exit_on_error=False)
     meta = probe_media(inp["video"])
     W, H, fps = meta["width"], meta["height"], meta["fps"]
     s_scale = H / 720.0
-    ai_data = load_ai_detect(inp["ai_json"], W, H) if inp.get("ai_json") else None
+    ai_data = load_ai_detect(inp["ai_json"], W, H)
     trim_sec = 0.0
     if args.sync and inp["mp3"]:
         mp3_dur = probe_duration(inp["mp3"])
@@ -439,20 +381,12 @@ def analyze_step_a_for_ui(payload: dict) -> dict:
         extended = len(schedule) > n_frames
 
         diag: list[tuple[int, int, int, int, int]] = []
-        diag_unmatched: list[list[dict]] = []
-        if ai_data is not None:
-            title_cue, ai_title_orig, matched, _, _, _ = build_ai_step_a(
-                ai_data, W, H, fps, n_frames, scenes, capcut, schedule, extended, trim_sec, diag=diag,
-            )
-            title_orig, title_box, _, _, seg_layouts = _layout_step_a(
-                raw_dir, W, H, s_scale, title_cue, matched, title_orig_override=ai_title_orig,
-            )
-        else:
-            title_cue, matched = _match_step_a(
-                raw_dir, H, fps, n_frames, scenes, capcut, schedule, extended,
-                inp["dich"], trim_sec, args.labels, diag=diag, diag_unmatched=diag_unmatched,
-            )
-            title_orig, title_box, _, _, seg_layouts = _layout_step_a(raw_dir, W, H, s_scale, title_cue, matched)
+        title_cue, ai_title_orig, matched, _, _, _ = build_ai_step_a(
+            ai_data, W, H, fps, n_frames, scenes, capcut, schedule, extended, trim_sec, diag=diag,
+        )
+        title_orig, title_box, _, _, seg_layouts = _layout_step_a(
+            W, H, s_scale, title_cue, matched, ai_title_orig,
+        )
         warning = None
         try:
             verify_layout(
@@ -465,7 +399,6 @@ def analyze_step_a_for_ui(payload: dict) -> dict:
         segments = []
         for idx, (s, e, _, bbls) in enumerate(seg_layouts):
             _, _, nb, nc, nl = diag[idx] if idx < len(diag) else (0, 0, 0, 0, 0)
-            unmatched = diag_unmatched[idx] if idx < len(diag_unmatched) else []
             segments.append({
                 "index": idx,
                 "s": int(s),
@@ -475,8 +408,8 @@ def analyze_step_a_for_ui(payload: dict) -> dict:
                 "detected_boxes": int(nb),
                 "speech_cues": int(nc),
                 "label_cues": int(nl),
-                "mismatch": bool(nb != nc),
-                "unmatched_cues": unmatched,
+                "mismatch": False,
+                "unmatched_cues": [],
                 "bubbles": [
                     {
                         "bi": bi,
@@ -499,8 +432,8 @@ def analyze_step_a_for_ui(payload: dict) -> dict:
                 "orig": [int(v) for v in title_orig],
                 "box": [int(v) for v in title_box],
             },
-            "ai_logo_box": [int(v) for v in ai_data["logo_box"]] if (ai_data and ai_data["logo_box"]) else None,
-            "ai_lyric_box": [int(v) for v in ai_data["lyric_box"]] if (ai_data and ai_data["lyric_box"]) else None,
+            "ai_logo_box": [int(v) for v in ai_data["logo_box"]] if ai_data["logo_box"] else None,
+            "ai_lyric_box": [int(v) for v in ai_data["lyric_box"]] if ai_data["lyric_box"] else None,
             "segments": segments,
             "warning": warning,
         }
@@ -544,16 +477,15 @@ def _render_frame(ctx: dict, out_i: int) -> tuple[np.ndarray, int, bool]:
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Meme Video Vietsub CLI (E -> C -> A -> B -> B3 -> D)")
-    ap.add_argument("--dir", default=".", help="Workspace directory containing videodich.mp4, dich.srt, etc.")
+    ap.add_argument("--dir", default=".", help="Workspace directory containing videodich.mp4, dich.json, etc.")
     ap.add_argument("--video", default=None)
-    ap.add_argument("--dich", default=None)
-    ap.add_argument("--ai-json", default=None, help="AI-detected JSON coordinates (bypasses color detection).")
+    ap.add_argument("--ai-json", default=None, help="AI-detected JSON coordinates (default: dich.json).")
     ap.add_argument("--loinhac", default=None)
     ap.add_argument("--mp3", default=None)
     ap.add_argument("--skip-mp3", action="store_true", help="Skip merging nhac.mp3 / Step B3 background music.")
     ap.add_argument("--out-dir", default=None)
     mode_grp = ap.add_mutually_exclusive_group()
-    mode_grp.add_argument("--skip-a", action="store_true", help="Skip Work A when dich.srt is intentionally omitted.")
+    mode_grp.add_argument("--skip-a", action="store_true", help="Skip Work A when dich.json is intentionally omitted.")
     mode_grp.add_argument("--only-a", action="store_true", help="Run only Work A (dialogue bubbles); skip E, C, B, and B3.")
     ap.add_argument("--ratio", choices=["keep", "1x1"], default="keep")
     ap.add_argument("--pad", choices=["blur_clean", "blur_full", "black", "crop"], default="blur_clean")
@@ -565,18 +497,13 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--audio-filter", choices=list(AUDIO_FILTERS), default="none", help="Exported audio tone filter (e.g. sweet).")
     ap.add_argument("--box", nargs=4, type=int, default=None, metavar=("X0", "Y0", "X1", "Y1"), help="Manual logo box for Step E.")
     ap.add_argument("--lyric-box", nargs=4, type=int, default=None, metavar=("X0", "Y0", "X1", "Y1"), help="Manual lyric erase box for Step C.")
-    ap.add_argument("--labels", default=None, help="Comma-separated labels for leftover yellow name tags left->right.")
     ap.add_argument("--layout-json", default=None, help="JSON file overriding auto-laid-out title/bubble boxes.")
     ap.add_argument("--preview-only", action="store_true", help="Save sample preview PNGs instead of encoding MP4.")
-    ap.add_argument("--dry-run", action="store_true", help="Print per-subsegment white-box vs SRT-cue counts, then stop.")
     ap.add_argument("--export-grid", action="store_true", help="Export storyboard PNGs with 0..1000 coordinate rulers for AI reading.")
     ap.add_argument("--grid-step", type=float, default=0.5, help="Seconds between frames in --export-grid (default: 0.5).")
     ap.add_argument("--sync", action="store_true", help="Trim the video head so its length matches the MP3 (extend when shorter).")
     ap.add_argument("--keep-old-outputs", action="store_true", help="Keep earlier output variants for the same video instead of replacing them.")
     args = ap.parse_args(argv)
-
-    if args.dry_run and args.skip_a:
-        ap.error("--dry-run cannot be combined with --skip-a")
 
     inp = resolve_inputs(args)
     if args.export_grid:
@@ -592,14 +519,14 @@ def main(argv: list[str] | None = None) -> None:
             flush=True,
         )
         return
-    if not args.dry_run:
-        validate_vn_font(FONT_UI_BOLD, 25)
-        validate_vn_font(FONT_LYRIC_VI, 26)
+    validate_vn_font(FONT_DIALOG, 22)
+    validate_vn_font(FONT_UI_BOLD, 25)
+    validate_vn_font(FONT_LYRIC_VI, 26)
 
     meta = probe_media(inp["video"])
     W, H, fps = meta["width"], meta["height"], meta["fps"]
     s_scale = H / 720.0
-    ai_data = load_ai_detect(inp["ai_json"], W, H) if inp.get("ai_json") else None
+    ai_data = load_ai_detect(inp["ai_json"], W, H) if (inp.get("ai_json") and not args.skip_a) else None
 
     # --sync: trim the head when the video runs longer than the MP3.
     trim_sec = 0.0
@@ -617,10 +544,9 @@ def main(argv: list[str] | None = None) -> None:
 
         # Step E: Bilibili / static corner overlay
         src_dir = raw_dir
-        if args.only_a or args.dry_run:
+        if args.only_a:
             logo_box, do_e = None, False
-            reason = "--dry-run" if args.dry_run else "--only-a"
-            print(f"[2/5] Bước E: bỏ qua ({reason})", flush=True)
+            print("[2/5] Bước E: bỏ qua (--only-a)", flush=True)
         else:
             print("[2/5] Bước E: Dò logo góc...", flush=True)
             if args.box:
@@ -653,10 +579,9 @@ def main(argv: list[str] | None = None) -> None:
             lyric_box = ai_data["lyric_box"]
         else:
             lyric_box = None
-        if args.only_a or args.dry_run:
+        if args.only_a:
             has_old_pink, clean_refs = False, {}
-            reason = "--dry-run" if args.dry_run else "--only-a"
-            print(f"[3/5] Bước C: bỏ qua ({reason})", flush=True)
+            print("[3/5] Bước C: bỏ qua (--only-a)", flush=True)
         else:
             print("[3/5] Bước C: Kiểm tra & xóa lời cũ...", flush=True)
             ai_forces_c = bool(ai_data is not None and ai_data["has_lyric_box"] and args.lyric_box is None)
@@ -701,102 +626,13 @@ def main(argv: list[str] | None = None) -> None:
         seg_layouts, title_info, overlay_cache = [], None, {}
         frame_to_seg = {}
         moving_layers: dict[int, list[tuple[dict, dict[int, tuple[int, int]]]]] = {}
-        match_diag: list[tuple[int, int, int, int, int]] = []
         if do_a:
             print("[4/5] Bước A/B: Khớp thoại & dàn bong bóng...", flush=True)
-            seg_ai_items, ai_main_dur, ai_wrap_loops = None, 0.0, False
-            if ai_data is not None:
-                title_cue, ai_title_orig, matched, seg_ai_items, ai_main_dur, ai_wrap_loops = build_ai_step_a(
-                    ai_data, W, H, fps, n_frames, scenes, capcut, schedule, extended, trim_sec, diag=match_diag,
-                )
-            else:
-                title_cue, matched = _match_step_a(
-                    src_dir, H, fps, n_frames, scenes, capcut, schedule, extended,
-                    inp["dich"], trim_sec, args.labels, diag=match_diag,
-                )
-            if args.dry_run:
-                from .detector import fmt_srt_time
-                print(f"[dry-run] {len(match_diag)} subsegment, fps={fps:.3f}", flush=True)
-                bad = 0
-                for s, e, nb, nc, nl in match_diag:
-                    flag = "ok" if nb == nc else "LỆCH"
-                    bad += nb != nc
-                    print(f"[dry-run] {(s-1)/fps:6.2f}-{e/fps:6.2f}s boxes={nb} cues={nc} labels={nl} {flag}", flush=True)
-                print(f"[dry-run] lệch boxes/cues: {bad}/{len(match_diag)} subsegment", flush=True)
-
-                lyric_check = inp.get("loinhac") or (
-                    os.path.join(args.dir, "loinhac.srt")
-                    if args.dir and os.path.isfile(os.path.join(args.dir, "loinhac.srt"))
-                    else None
-                )
-                if lyric_check and not inp.get("loinhac"):
-                    try:
-                        lyr = parse_lyric_srt(lyric_check)
-                        print(f"[dry-run] loinhac.srt: ok ({len(lyr)} câu)", flush=True)
-                    except ValueError as exc:
-                        print(f"[gợi ý sửa loinhac.srt] {exc}", flush=True)
-                if title_cue[2].lstrip().startswith("["):
-                    print("[gợi ý sửa dich.srt] Cue #1 là tiêu đề trên đỉnh video, hãy bỏ '[Tên vai]' ở đầu.", flush=True)
-
-                i = 0
-                while i < len(match_diag):
-                    if match_diag[i][2] == match_diag[i][3]:
-                        i += 1
-                        continue
-                    j = i
-                    while j + 1 < len(match_diag) and match_diag[j + 1][2] != match_diag[j + 1][3]:
-                        j += 1
-                    rs, re_f = match_diag[i][0], match_diag[j][1]
-                    rt0, rt1 = (rs - 1) / fps, re_f / fps
-                    nbs = {r[2] for r in match_diag[i:j + 1]}
-                    ncs = {r[3] for r in match_diag[i:j + 1]}
-                    prev_ok = match_diag[i - 1] if i > 0 and match_diag[i - 1][2] == match_diag[i - 1][3] else None
-                    next_ok = match_diag[j + 1] if j + 1 < len(match_diag) and match_diag[j + 1][2] == match_diag[j + 1][3] else None
-                    if len(nbs) == 1 and len(ncs) == 1:
-                        nb_v, nc_v = next(iter(nbs)), next(iter(ncs))
-                        if prev_ok and next_ok and prev_ok[2] == next_ok[2] and nb_v != prev_ok[2]:
-                            mid_f = (rs + re_f) // 2
-                            print(
-                                f"[gợi ý kiểm tra detector] {rt0:.2f}-{rt1:.2f}s (frame {rs}..{re_f}, giữa={mid_f}): "
-                                f"hai bên đều {prev_ok[2]} hộp nhưng đoạn này báo boxes={nb_v} vs cues={nc_v}. "
-                                f"Nếu hình thực tế vẫn là {nc_v} hộp thoại thì không bịa thêm cue.",
-                                flush=True,
-                            )
-                        elif prev_ok and next_ok and nb_v == prev_ok[2] and nc_v == next_ok[3]:
-                            print(
-                                f"[gợi ý sửa dich.srt] Dời mốc chuyển từ {fmt_srt_time(rt0)} -> {fmt_srt_time(rt1)} "
-                                f"(tới {rt1:.2f}s hình mới đổi từ {prev_ok[2]} sang {next_ok[2]} hộp thoại).",
-                                flush=True,
-                            )
-                        elif prev_ok and next_ok and nc_v == prev_ok[3] and nb_v == next_ok[2]:
-                            print(
-                                f"[gợi ý sửa dich.srt] Dời mốc chuyển từ {fmt_srt_time(rt1)} -> {fmt_srt_time(rt0)} "
-                                f"(từ {rt0:.2f}s hình đã đổi sang {next_ok[2]} hộp thoại).",
-                                flush=True,
-                            )
-                        elif nc_v == 0 and nb_v > 0:
-                            print(
-                                f"[gợi ý sửa dich.srt] Thiếu cue thoại đoạn {fmt_srt_time(rt0)} --> {fmt_srt_time(rt1)} "
-                                f"(hình có {nb_v} hộp thoại nhưng dich.srt có 0 cue).",
-                                flush=True,
-                            )
-                        else:
-                            print(
-                                f"[gợi ý sửa dich.srt] Đoạn {fmt_srt_time(rt0)} --> {fmt_srt_time(rt1)}: "
-                                f"hình có {nb_v} hộp thoại nhưng dich.srt có {nc_v} cue.",
-                                flush=True,
-                            )
-                    else:
-                        print(
-                            f"[gợi ý kiểm tra] Đoạn lệch {fmt_srt_time(rt0)} --> {fmt_srt_time(rt1)} "
-                            f"(frame {rs}..{re_f}): đối chiếu lại số hộp trên hình và mốc chuyển trong dich.srt.",
-                            flush=True,
-                        )
-                    i = j + 1
-                return
+            title_cue, ai_title_orig, matched, seg_ai_items, ai_main_dur, ai_wrap_loops = build_ai_step_a(
+                ai_data, W, H, fps, n_frames, scenes, capcut, schedule, extended, trim_sec,
+            )
             title_orig, title_box, f_title, ddraw, seg_layouts = _layout_step_a(
-                src_dir, W, H, s_scale, title_cue, matched,
-                title_orig_override=ai_title_orig if ai_data is not None else None,
+                W, H, s_scale, title_cue, matched, ai_title_orig,
             )
             title_text = title_cue[2]
             skip_title, skip_bubbles = (not title_text), set()
@@ -813,43 +649,31 @@ def main(argv: list[str] | None = None) -> None:
                 )
             except AssertionError as exc:
                 import re as _re
-                from .detector import fmt_srt_time
                 msg = str(exc)
                 m = _re.search(r"Frames (\d+)-(\d+)", msg)
                 loc = f" (khoảng {fmt_srt_time((int(m.group(1))-1)/fps)} --> {fmt_srt_time(int(m.group(2))/fps)})" if m else ""
                 if "exceeds 3 lines" in msg:
-                    hint = "Lời thoại quá dài (>3 dòng) -> rút gọn câu trong dich.srt"
+                    hint = "Lời thoại quá dài (>3 dòng) -> rút gọn câu trong dich.json"
                 elif "encroaches lyric band" in msg:
-                    hint = "Bong bóng thoại tràn lên vùng lời nhạc -> rút gọn câu trong dich.srt"
+                    hint = "Bong bóng thoại tràn lên vùng lời nhạc -> rút gọn câu trong dich.json"
                 elif "exceeds" in msg and "safe frame margin" in msg:
                     hint = "Hộp chữ chạm/vượt mép khung hình -> rút gọn tiêu đề hoặc lời thoại/tên vai"
                 elif "bubble overlap" in msg:
-                    hint = "Hai hộp chữ đè nhau -> rút gọn lời thoại/tên vai ở đoạn này (hoặc kiểm tra nhãn vàng bị tách)"
+                    hint = "Hai hộp chữ đè nhau -> rút gọn lời thoại/tên vai ở đoạn này"
                 else:
                     hint = "Kiểm tra lại độ dài câu thoại/nhãn ở đoạn này"
                 print(f"[gợi ý sửa layout]{loc} {msg} -> {hint}", flush=True)
                 raise
             lyric_floor_track = int(165 * s_scale) if do_b else 0
-            track_cache: dict[tuple, dict[int, dict[int, tuple[int, int]]]] = {}
             for idx, (s, e, si, bbls) in enumerate(seg_layouts):
                 orig_frames = [schedule[fi - 1] for fi in range(s, e + 1)]
-                if seg_ai_items is not None:
-                    tracks = track_ai_bubbles(
-                        orig_frames, s, bbls, seg_ai_items[idx], fps, H, W,
-                        title_box=title_box if title_text else None,
-                        lyric_floor=lyric_floor_track,
-                        main_dur=ai_main_dur,
-                        wrap_loops=ai_wrap_loops,
-                    )
-                else:
-                    tkey = (tuple(orig_frames), tuple(b[1] for b in bbls))
-                    tracks = track_cache.get(tkey)
-                    if tracks is None:
-                        tracks = track_moving_bubbles(
-                            src_dir, orig_frames, bbls, H, W,
-                            title_box=title_box, lyric_floor=lyric_floor_track,
-                        )
-                        track_cache[tkey] = tracks
+                tracks = track_ai_bubbles(
+                    orig_frames, s, bbls, seg_ai_items[idx], fps, H, W,
+                    title_box=title_box if title_text else None,
+                    lyric_floor=lyric_floor_track,
+                    main_dur=ai_main_dur,
+                    wrap_loops=ai_wrap_loops,
+                )
                 static_bbls = [b for bi, b in enumerate(bbls) if bi not in tracks]
                 overlay_cache[idx] = render_static_overlay(W, H, title_box, title_text, f_title, static_bbls, s_scale)
                 for bi, offsets in tracks.items():
@@ -982,7 +806,7 @@ def main(argv: list[str] | None = None) -> None:
         if not args.keep_old_outputs:
             stem = os.path.splitext(os.path.basename(inp["video"]))[0]
             kept = (out_mp4, out_srt if do_a else "")
-            protected = (inp["video"], inp["dich"], inp["loinhac"], inp["mp3"])
+            protected = (inp["video"], inp["ai_json"], inp["loinhac"], inp["mp3"])
             removed = cleanup_stale_outputs(os.path.dirname(out_mp4), stem, kept, protected)
             if removed:
                 print(f"Cleanup: đã xóa {len(removed)} file xuất cũ của '{stem}'")

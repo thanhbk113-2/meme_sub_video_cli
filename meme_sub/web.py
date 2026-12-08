@@ -64,13 +64,12 @@ def build_cli_args(data: dict) -> list[str]:
 
     for key, flag in (
         ("video", "--video"),
-        ("dich", "--dich"),
         ("ai_json", "--ai-json"),
         ("loinhac", "--loinhac"),
         ("mp3", "--mp3"),
         ("out_dir", "--out-dir"),
     ):
-        if mode == "skip_a" and key in ("dich", "ai_json"):
+        if mode == "skip_a" and key == "ai_json":
             continue
         if mode == "only_a" and key in ("loinhac", "mp3"):
             continue
@@ -130,10 +129,6 @@ def build_cli_args(data: dict) -> list[str]:
     if audio_filter != "none":
         args += ["--audio-filter", audio_filter]
 
-    labels_raw = (data.get("labels") or "").strip()
-    if labels_raw and mode != "skip_a":
-        args += ["--labels", labels_raw]
-
     for key, flag in (("box", "--box"), ("lyric_box", "--lyric-box")):
         box_raw = (data.get(key) or "").strip()
         if box_raw:
@@ -147,8 +142,6 @@ def build_cli_args(data: dict) -> list[str]:
     layout_json = (data.get("layout_json") or "").strip()
     if layout_json and mode != "skip_a":
         args += ["--layout-json", layout_json]
-    if data.get("dry_run"):
-        args.append("--dry-run")
     if data.get("sync") and mode != "only_a" and not skip_mp3:
         args.append("--sync")
     return args

@@ -26,6 +26,7 @@ Tài liệu hợp nhất quy trình v5 (`E → C → A → B → B3 → D`) và 
 ## 2. Đầu vào & Đầu ra của CLI
 
 ### Đầu vào (cùng thư mục hoặc truyền qua cờ CLI)
+
 1. `videodich.mp4` — video meme gốc.
 2. `loinhac.srt` — SRT lời nhạc (`dòng 1: chữ Trung`, `dòng 2: lời Việt`), tùy chọn nếu làm B.
 3. `nhac.mp3` — nhạc mới, tùy chọn (bỏ qua nếu dùng âm thanh gốc của MP4).
@@ -36,6 +37,7 @@ Tài liệu hợp nhất quy trình v5 (`E → C → A → B → B3 → D`) và 
 5. Cờ tùy chọn: `--ratio {keep,1x1}`, `--pad {blur_clean,blur_full,black,crop}`, `--blur {light,medium,strong,very_strong}`, `--loop-mode {extend,cut}`, `--lyric-style {zh_vi,vi_only}`, `--audio-mode {replace,mix}`, `--preview-only`.
 
 ### Đầu ra
+
 - `<tên>_vietsub_lyrics_1x1.mp4` (hậu tố theo tác vụ thực tế: `_vietsub`, `_lyrics`, `_nhac`, `_xoa_loi`, `_xoa_logo`, `_1x1`).
 - `<tên>_vietsub.srt` (UTF-8, `[Tên] lời thoại` khớp đúng từng vòng lặp và độ dài video cuối). **Không bao giờ ghi đè lên `dich.srt` / `loinhac.srt` đầu vào.**
 
@@ -60,6 +62,7 @@ meme_sub/
 ## 4. Thuật toán & Quy tắc Cốt lõi Theo Thứ tự Bắt buộc (`E → C → A → B → B3 → D`)
 
 ### Bước 0: Kiểm tra đầu vào & Phân tích (`probe.py`)
+
 1. **Kiểm tra file & lệch nguồn** (dừng ngay nếu thiếu file bắt buộc): kiểm tra `videodich.mp4`, `loinhac.srt`, `nhac.mp3` (bỏ qua nếu giữ âm gốc), `dich.srt` (nếu có). Báo lại các điểm lệch: lời hồng cũ trên video khác bài với `loinhac.srt`, `loinhac.srt` ngắn hơn/dài hơn video, đoạn lặp, có/không có logo Bilibili & logo CapCut.
 2. **Hỏi thiết lập (khi AI chạy tương tác)**: dùng quiz chọn đáp án hỏi gọn các điểm chưa rõ trong 1 lượt (tiêu đề Việt, giọng bình phẩm, kiểu lời neon `zh_vi`/`vi_only`, tỷ lệ `keep`/`1:1` + kiểu đệm, `extend`/`cut` nếu SRT > video, `replace`/`mix` nếu có MP3).
 3. Đọc `fps`, `W×H`, `nb_frames`, `duration` qua `ffprobe`, tách khung bằng `ffmpeg -fps_mode passthrough`.
@@ -69,12 +72,14 @@ meme_sub/
 7. **Dò vòng lặp**: so sánh khung đầu mỗi cảnh với các khung trước để phát hiện cảnh lặp (dùng cho viết/gán thoại khác nhau giữa các vòng).
 
 ### Bước E: Dò & Xóa Logo Bilibili / Lớp phủ Tĩnh (`logo_clean.py`)
+
 - Luôn chạy đầu tiên trên khung gốc (vì nằm ngoài bong bóng tiêu đề, làm bẩn nền mờ 1:1 và nhân bản khi lặp).
 - Tính trung vị gradient (`|dx| + |dy|`) trên ~50 khung mỗi cảnh → lấy `min` giữa các cảnh khác nhau.
 - Quét 4 góc: chỉ coi là lớp phủ khi là nét trắng/xám bán trong suốt đứng im, hộp trùng nhau (`≤ 1px`) ở mọi cảnh. Không có → bỏ qua E, ghi `"không có logo Bilibili"`.
 - Nếu có: chốt `--box` rộng hơn lớp phủ `8–15px` mỗi phía (tránh chạm vật sáng như mặt trăng). Ngưỡng chuẩn: `grad_thr=12`, `tophat_thr=30`, `smooth_thr=8` (cảnh nhiều chi tiết dùng hybrid `Telea + SHIFTMAP` hoặc fallback `Telea` nếu thiếu `cv2.xphoto`; cảnh trơn/tối dùng `top-hat 21×21 + vá cột`; nền động sau logo `dev[ring].mean() > 4` vá riêng bằng `Telea r=4`), feather `sigma=3`, thêm nhiễu Gaussian `sigma=1.2` (seed theo khung), giữ nguyên logo CapCut cuối video.
 
 ### Bước C: Xóa Lời Nhạc Cũ (`lyric_erase.py`)
+
 - Dò pixel hồng cũ trong dải lời (`y ≈ 68..155`): `(R - G > 10) & (R > 95) & (B - G > 1)` kèm chữ trắng trong vòng `9px`, nở mặt nạ rộng (`ellipse 33×33` hoặc `41×41`) để nuốt trọn quầng sáng.
 - **Cách 1 (ưu tiên)**: tìm khung sạch cùng nền (ít pixel hồng & gradient thấp nhất trong cảnh).
   - **Bẫy thực tế cần xử lý**: video gốc thường cross-fade mờ giữa các câu nên khung "sạch nhất" vẫn còn bóng chữ ~5–8% và khung đang fade-out có `R-G` thấp. Phải: (1) chạy Cách 2 nội suy cột làm sạch 1 lần lên chính khung tham chiếu ở vùng chữ nếu vẫn còn vệt mờ; (2) mở rộng mặt nạ bằng `|frame - ref| > 8` trong dải lời khi `err < 2.5`.
@@ -82,6 +87,7 @@ meme_sub/
 - **Cấm**: phủ khung mờ chữ nhật bo tròn (lộ vệt xám/hồng).
 
 ### Bước A: Bong bóng Vietsub (`detector.py` + `layout.py`)
+
 - **Lọc chữ chính xác**: chỉ giữ pixel trắng (`R,G,B > 220`) hoặc vàng (`R>180, G>140, B<95`) nằm cạnh viền đen (`min(B,G,R)<55` trong bán kính `5px`) và ổn định `>75%` số khung của sub-segment → loại bỏ cửa sổ/nền trắng sáng ở hành lang. Nở ngang ~22px, dọc ~12px để gộp thành hộp chữ gốc, cộng thêm `3px` viền đen.
 - **Quy tắc viết thoại (khi KHÔNG có `dich.srt`)**:
   - Nhân vật **nghe và bình phẩm lời nhạc đang hát** ở đúng mốc thời gian đó (KHÔNG dịch máy móc chữ Trung gốc).
@@ -97,6 +103,7 @@ meme_sub/
   - **Không có 2 bong bóng nào cùng thời điểm đè lên nhau** (nếu chạm nhau, tự tăng số dòng wrap hoặc thu nhỏ cỡ chữ từ `22px → 19px`), thoại ở các vòng lặp phải khác nhau.
 
 ### Bước B & B3: Lời Nhạc Neon & Ghép Âm thanh (`renderer.py` + `audio_mux.py`)
+
 - **Lời neon**: dòng Trung nhỏ hồng nhạt phía trên (`simhei.ttf` ~22px) + dòng Việt IN HOA đậm phía dưới (`arialbd.ttf` ~26px, viền hồng + glow `GaussianBlur(7)` + bóng đen), đặt tại `y ≈ 74..180` ngay dưới bong bóng tiêu đề. Hiệu ứng fade `0.14s` + wipe mềm trái→phải theo tiến độ câu SRT.
 - **Kéo dài (`extend`, mặc định)**: nếu lời nhạc hoặc MP3 dài hơn phần chính video, lấy khung sạch theo chỉ số `(t mod N_main)` để lặp (không lặp logo CapCut cuối video nếu có), nối logo CapCut về cuối, giữ thoại từng vòng khớp SRT.
 - **Cắt (`cut`)**: giữ nguyên độ dài gốc, bỏ câu sau mốc kết thúc, `afade` audio `1s` ở cuối.
@@ -105,6 +112,7 @@ meme_sub/
   - Lệnh mẫu: `ffmpeg -i video.mp4 -i nhac.mp3 -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k -af "apad=pad_dur=0.1,afade=t=out:st=<dài-0.5>:d=0.5" -t <dài> -movflags +faststart out.mp4` (`replace` bỏ âm gốc; `mix` dùng `amix` giữ âm gốc `15–20%`). Chênh lệch độ dài 2 stream phải `<= 0.05s`.
 
 ### Bước D: Đổi Tỷ lệ `1:1` (`renderer.py`)
+
 - Chỉ áp dụng ở bước cuối cùng của mỗi khung trong pipe (tạo canvas `960×960`, dán khung đã dựng C+A+B vào giữa `y=120..840`).
 - **Kiểu `blur_clean` (mặc định)**: lấy **khung sạch sau E+C (trước A+B)**.
   - **Bẫy thực tế**: khung gốc vẫn còn tiêu đề vàng Trung ở `y=0..74`, nếu phóng to làm mờ ngay sẽ khiến dải đệm trên bị ngả vàng. **Bắt buộc** lấp vùng `y=0..74` trên bản sao làm nền bằng dải nền sạch ngay bên dưới (`src[0:74] = src[147:73:-1]`) trước khi scale-to-cover `1280×960` → crop `960×960` → `GaussianBlur(sigma)` → giảm sáng.
@@ -115,6 +123,7 @@ meme_sub/
 ---
 
 ## 5. Kiểm tra Bắt buộc Trước khi Giao
+
 1. **Kiểm bằng code & `pytest`**:
    - Bộ unit test tối thiểu (`pytest`) cho: parser SRT (`loinhac.srt` & `dich.srt`), `layout.py` (mọi bong bóng chứa trọn hộp chữ gốc biên `>= 6px`, không đè nhau, không lấn vùng lời, vòng lặp khác câu), kiểm tra font tiếng Việt (`glyph != .notdef`).
    - Sau bước C: số khung còn >20 pixel hồng trong dải lời = `0`.

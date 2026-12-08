@@ -55,7 +55,6 @@ function collectPayload() {
   return {
     dir: $("dir").value.trim(),
     video: $("video").value.trim(),
-    dich: $("dich").value.trim(),
     ai_json: $("ai_json").value.trim(),
     loinhac: $("loinhac").value.trim(),
     mp3: $("mp3").value.trim(),
@@ -73,9 +72,7 @@ function collectPayload() {
     audio_filter: $("audio_filter").value,
     box: $("box").value.trim(),
     lyric_box: $("lyric_box").value.trim(),
-    labels: $("labels").value.trim(),
     preview_only: $("preview_only").checked,
-    dry_run: $("dry_run").checked,
     sync: $("sync").checked,
     layout_overrides: activeBubbleOverrides(),
   };
@@ -90,7 +87,6 @@ function buildCliString(d) {
   if (d.dir && d.dir !== ".") args.push("--dir", quoteArg(d.dir));
   const files = [
     ["video", "--video"],
-    ["dich", "--dich"],
     ["ai_json", "--ai-json"],
     ["loinhac", "--loinhac"],
     ["mp3", "--mp3"],
@@ -98,7 +94,7 @@ function buildCliString(d) {
   ];
   const skipMp3 = d.skip_mp3 && d.mode !== "only_a";
   for (const [k, flag] of files) {
-    if (d.mode === "skip_a" && (k === "dich" || k === "ai_json")) continue;
+    if (d.mode === "skip_a" && k === "ai_json") continue;
     if (d.mode === "only_a" && (k === "loinhac" || k === "mp3")) continue;
     if (skipMp3 && k === "mp3") continue;
     if (d[k]) args.push(flag, quoteArg(d[k]));
@@ -120,12 +116,10 @@ function buildCliString(d) {
   if (d.audio_filter && d.audio_filter !== "none") args.push("--audio-filter", d.audio_filter);
   if (d.box) args.push("--box", d.box);
   if (d.lyric_box) args.push("--lyric-box", d.lyric_box);
-  if (d.labels && d.mode !== "skip_a") args.push("--labels", quoteArg(d.labels));
   if (d.preview_only) args.push("--preview-only");
   if (d.layout_overrides && d.mode !== "skip_a") {
     args.push("--layout-json", quoteArg(".meme_sub_files/layout_overrides.json"));
   }
-  if (d.dry_run) args.push("--dry-run");
   if (d.sync && d.mode !== "only_a" && !skipMp3) args.push("--sync");
   return "python -m meme_sub.cli" + (args.length ? " " + args.join(" ") : "");
 }
@@ -137,13 +131,10 @@ function syncUi() {
 
   const skipMp3 = $("skip_mp3").checked;
   const disabledMp3 = mode === "only_a" || skipMp3;
-  $("wrap-dich").classList.toggle("dimmed", mode === "skip_a");
   $("wrap-ai-json").classList.toggle("dimmed", mode === "skip_a");
   $("ai_json").disabled = mode === "skip_a";
   $("pick-ai-json").disabled = mode === "skip_a";
   document.querySelector('#wrap-ai-json .pick-btn').disabled = mode === "skip_a";
-  $("wrap-labels").classList.toggle("dimmed", mode === "skip_a");
-  $("labels").disabled = mode === "skip_a";
   $("btn-analyze-bubbles").disabled = mode === "skip_a";
   $("btn-preview-bubbles-bar").disabled = mode === "skip_a";
   $("wrap-loinhac").classList.toggle("dimmed", mode === "only_a");
@@ -571,7 +562,6 @@ async function scanDir() {
   }
   if (!$("dir").value.trim()) $("dir").value = data.dir;
   fillSelect("pick-video", data.files.mp4);
-  fillSelect("pick-dich", data.files.srt);
   fillSelect("pick-ai-json", data.ai_json_files || []);
   fillSelect("pick-loinhac", data.files.srt);
   fillSelect("pick-mp3", data.files.mp3);
@@ -1183,7 +1173,7 @@ function srtTargetPath(which) {
   const typed = absPathOrEmpty($(which).value);
   if (typed) return typed;
   const dir = $("dir").value.trim() || ".";
-  const fallback = which === "dich" ? "dich.srt" : (which === "ai_json" ? "dich.json" : "loinhac.srt");
+  const fallback = which === "ai_json" ? "dich.json" : "loinhac.srt";
   return `${dir.replace(/[\\/]+$/, "")}/${fallback}`;
 }
 
@@ -1213,7 +1203,6 @@ async function openSrt(which) {
   }
 }
 
-$("btn-srt-dich").addEventListener("click", () => openSrt("dich"));
 $("btn-srt-loinhac").addEventListener("click", () => openSrt("loinhac"));
 $("btn-export-grid").addEventListener("click", async () => {
   const btn = $("btn-export-grid");

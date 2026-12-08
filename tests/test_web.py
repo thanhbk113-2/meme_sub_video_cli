@@ -14,10 +14,10 @@ def test_build_cli_args_all_six_presets():
     }) == ["--ratio", "1x1", "--pad", "blur_clean", "--blur", "medium"]
     assert build_cli_args({
         "mode": "full", "ratio": "1x1",
-        "video": "input.mp4", "dich": "sub.srt", "loinhac": "song.srt", "mp3": "bgm.mp3", "out_dir": "out",
-    }) == ["--video", "input.mp4", "--dich", "sub.srt", "--loinhac", "song.srt", "--mp3", "bgm.mp3", "--out-dir", "out", "--ratio", "1x1"]
+        "video": "input.mp4", "ai_json": "dich.json", "loinhac": "song.srt", "mp3": "bgm.mp3", "out_dir": "out",
+    }) == ["--video", "input.mp4", "--ai-json", "dich.json", "--loinhac", "song.srt", "--mp3", "bgm.mp3", "--out-dir", "out", "--ratio", "1x1"]
     assert build_cli_args({"mode": "full", "ratio": "1x1", "preview_only": True}) == ["--ratio", "1x1", "--preview-only"]
-    assert build_cli_args({"mode": "skip_a", "ratio": "1x1", "dich": "ignored.srt"}) == ["--skip-a", "--ratio", "1x1"]
+    assert build_cli_args({"mode": "skip_a", "ratio": "1x1", "ai_json": "ignored.json"}) == ["--skip-a", "--ratio", "1x1"]
     assert build_cli_args({"mode": "only_a", "ratio": "keep", "loinhac": "x.srt", "mp3": "y.mp3", "skip_mp3": True}) == ["--only-a"]
     assert build_cli_args({"mode": "full", "ratio": "keep", "mp3": "y.mp3", "skip_mp3": True}) == ["--skip-mp3"]
 
@@ -29,10 +29,10 @@ def test_build_cli_args_validation():
         build_cli_args({"box": "1 2 3"})
     with pytest.raises(ValueError):
         build_cli_args({"lyric_box": "1 2"})
-    assert build_cli_args({"box": "10, 20, 100, 50", "lyric_box": "340 95 620 155", "labels": "Bạn thân, Bạn"}) == [
-        "--labels", "Bạn thân, Bạn", "--box", "10", "20", "100", "50", "--lyric-box", "340", "95", "620", "155"
+    assert build_cli_args({"box": "10, 20, 100, 50", "lyric_box": "340 95 620 155"}) == [
+        "--box", "10", "20", "100", "50", "--lyric-box", "340", "95", "620", "155"
     ]
-    assert build_cli_args({"mode": "skip_a", "labels": "Bạn thân"}) == ["--skip-a"]
+    assert build_cli_args({"mode": "skip_a"}) == ["--skip-a"]
     assert build_cli_args({"audio_filter": "sweet"}) == ["--audio-filter", "sweet"]
     with pytest.raises(ValueError):
         build_cli_args({"audio_filter": "robot"})
@@ -47,7 +47,7 @@ def test_build_cli_args_sync_flag():
 def test_srt_read_and_save_roundtrip(tmp_path):
     from meme_sub.web import read_srt_text, save_srt_text
 
-    path = tmp_path / "dich.srt"
+    path = tmp_path / "loinhac.srt"
     path.write_text("1\n00:00:00,000 --> 00:00:02,000\nXin chào\n\n", encoding="utf-8")
     data = read_srt_text(str(path))
     assert "Xin chào" in data["text"]
@@ -189,10 +189,6 @@ def test_web_server_static_scan_and_media(tmp_path):
         srv.server_close()
 
 
-def test_build_cli_args_dry_run():
-    assert build_cli_args({"mode": "full", "ratio": "keep", "dry_run": True}) == ["--dry-run"]
-
-
 def test_managed_files_cleanup_and_scan(tmp_path):
     from pathlib import Path
     from meme_sub.managed_files import backup_path, clear_managed_files, download_dir
@@ -280,11 +276,13 @@ def test_analyze_bubbles_api_returns_title_and_segments(tmp_path, monkeypatch):
          "-i", "color=c=gray:s=480x360:r=10:d=1.2", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(vid)],
         check=True,
     )
-    (tmp_path / "dich.srt").write_text(
-        "1\n00:00:00,000 --> 00:00:01,200\nTiêu đề thử\n\n"
-        "2\n00:00:00,000 --> 00:00:01,200\n[Bạn] Câu thoại mẫu\n",
-        encoding="utf-8",
-    )
+    (tmp_path / "dich.json").write_text(json.dumps({
+        "coord_space": "norm1000",
+        "title": {"src": "A", "vi": "Tiêu đề thử", "box": [150, 30, 850, 130]},
+        "items": [
+            {"t0": 0.0, "t1": 1.2, "kind": "dialog", "role": "Bạn", "vi": "Câu thoại mẫu", "box": [250, 380, 650, 480]},
+        ],
+    }, ensure_ascii=False), encoding="utf-8")
 
     srv = create_server("127.0.0.1", 0, str(tmp_path))
     port = srv.server_address[1]
@@ -303,8 +301,8 @@ def test_analyze_bubbles_api_returns_title_and_segments(tmp_path, monkeypatch):
         assert len(data["title"]["box"]) == 4
         assert len(data["segments"]) >= 1
         seg0 = data["segments"][0]
-        assert seg0["mismatch"] is True
-        assert seg0["unmatched_cues"] == [{"kind": "dialog", "role": "Bạn", "text": "Câu thoại mẫu"}]
+        assert seg0["mismatch"] is False
+        assert seg0["bubbles"][0]["text"] == "Câu thoại mẫu"
     finally:
         srv.shutdown()
         srv.server_close()

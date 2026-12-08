@@ -29,7 +29,7 @@
         </button>
         <button type="button" class="preset-btn" data-preset="3">
           <strong>3. File & Thư mục riêng</strong>
-          <span>--video --dich --out-dir</span>
+          <span>--video --ai-json --out-dir</span>
         </button>
         <button type="button" class="preset-btn" data-preset="4">
           <strong>4. Preview 5 khung</strong>
@@ -86,19 +86,10 @@
           </div>
         </label>
 
-        <label class="field" id="wrap-dich">
-          <span>Sub thoại (<code>--dich</code>)</span>
-          <div class="input-row">
-            <input type="text" id="dich" placeholder="Mặc định: dich.srt">
-            <select id="pick-dich" class="file-select" data-target="dich"><option value="">-- Từ thư mục --</option></select>
-            <button type="button" class="btn-sec pick-btn" data-target="dich" data-kind="file" data-ext="srt">Chọn...</button>
-          </div>
-        </label>
-
         <label class="field" id="wrap-ai-json">
-          <span>AI Detect JSON (<code>--ai-json</code>, bỏ qua dò màu nếu chọn)</span>
+          <span>AI Detect JSON (<code>--ai-json</code>)</span>
           <div class="input-row">
-            <input type="text" id="ai_json" placeholder="Tùy chọn: dich.json (bỏ trống = dò bằng màu)">
+            <input type="text" id="ai_json" placeholder="Mặc định: dich.json">
             <select id="pick-ai-json" class="file-select" data-target="ai_json"><option value="">-- Từ thư mục --</option></select>
             <button type="button" class="btn-sec pick-btn" data-target="ai_json" data-kind="file" data-ext="json">Chọn...</button>
           </div>
@@ -213,10 +204,6 @@
             <input type="checkbox" id="preview_only">
             <span>Chỉ xuất 5 ảnh xem trước (<code>--preview-only</code>)</span>
           </label>
-          <label class="field checkbox-field">
-            <input type="checkbox" id="dry_run">
-            <span>Chạy thử, in số hộp trắng/cue rồi dừng (<code>--dry-run</code>)</span>
-          </label>
         </div>
 
         <div id="box-1x1" class="row-2 hidden">
@@ -282,10 +269,6 @@
             <input type="text" id="box" placeholder="Ví dụ: 12 10 180 60">
           </label>
         </details>
-        <label class="field" id="wrap-labels">
-          <span>Nhãn nhân vật không nói (<code>--labels</code>, trái→phải)</span>
-          <input type="text" id="labels" placeholder="Ví dụ: Bạn thân, Bạn (hoặc ghi [Bạn thân] trong dich.srt)">
-        </label>
       </section>
     </form>
 
@@ -370,9 +353,8 @@
 
     <section class="card" id="srt-editor-card">
       <div class="log-head">
-        <h2>3c. Sửa nhanh SRT / Dán JSON AI</h2>
+        <h2>3c. Sửa nhanh loinhac.srt / Dán JSON AI</h2>
         <div class="actions">
-          <button type="button" id="btn-srt-dich" class="btn-sec">Mở dich.srt</button>
           <button type="button" id="btn-srt-loinhac" class="btn-sec">Mở loinhac.srt</button>
           <button type="button" id="btn-export-grid" class="btn-sec">Xuất lưới AI (0..1000)</button>
           <button type="button" id="btn-ai-json-edit" class="btn-sec">Mở / Dán JSON AI</button>
@@ -382,7 +364,7 @@
         </div>
       </div>
       <div id="srt-path" class="muted meta-line">Chưa mở file nào.</div>
-      <textarea id="srt-text" class="srt-text" spellcheck="false" placeholder="Chọn dich.srt, loinhac.srt hoặc JSON AI để sửa/dán trực tiếp tại đây, rồi bấm Lưu."></textarea>
+      <textarea id="srt-text" class="srt-text" spellcheck="false" placeholder="Chọn loinhac.srt hoặc JSON AI để sửa/dán trực tiếp tại đây, rồi bấm Lưu."></textarea>
       <div id="srt-msg" class="muted msg-line"></div>
     </section>
 

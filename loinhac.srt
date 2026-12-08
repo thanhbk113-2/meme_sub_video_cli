@@ -1,43 +1,47 @@
 1
-00:00:00,000 --> 00:00:03,350
-Ngày chia tay trời buồn cũng đổ mưa
+00:00:00,200 --> 00:00:02,700
+Nên xin em đừng phản bội anh
 
 2
-00:00:03,350 --> 00:00:06,700
-Nỗi đau thêm lớn khi biết anh dối lừa
+00:00:02,750 --> 00:00:05,200
+Cho bao nhiêu nỗi đau kia thêm dài
 
 3
-00:00:06,700 --> 00:00:10,200
-Yêu anh thật nhiều em cũng chỉ là người đứng che ô
+00:00:05,250 --> 00:00:07,700
+Anh đau trong lòng vì nhạt phai
 
 4
-00:00:10,200 --> 00:00:13,200
-Một đoạn đường ngắn khi mưa anh cần
+00:00:07,750 --> 00:00:10,200
+Em có nghĩ mình sẽ quay lại
 
 5
-00:00:13,400 --> 00:00:16,800
-Xin mưa ngừng rơi cho vơi nỗi buồn
+00:00:10,250 --> 00:00:12,700
+Có phải anh vừa hận vừa yêu
 
 6
-00:00:16,850 --> 00:00:20,200
-Em chẳng muốn khóc nhưng lệ cứ tuôn
+00:00:12,750 --> 00:00:15,200
+Có phải anh luôn luôn nuông chiều
 
 7
-00:00:20,250 --> 00:00:23,650
-Em có bàn tay để nắm tất cả
+00:00:15,250 --> 00:00:17,700
+Nên em coi là điều hiển nhiên
 
 8
-00:00:23,700 --> 00:00:27,050
-Nhưng không thể nắm được bàn tay anh
+00:00:17,750 --> 00:00:20,200
+Nên em coi là rác ven đường
 
 9
-00:00:27,100 --> 00:00:30,450
-Giấc mơ hôm qua giờ đã khép lại
+00:00:20,250 --> 00:00:22,700
+Có phải anh vừa hận vừa yêu
 
 10
-00:00:30,500 --> 00:00:33,850
-Ta chung đường đi không chung lối về
+00:00:22,750 --> 00:00:25,200
+Có phải anh luôn luôn nuông chiều
 
 11
-00:00:33,900 --> 00:00:36,200
-Từ hai người dưng cho nhau
+00:00:25,250 --> 00:00:27,700
+Nên em coi là điều hiển nhiên
+
+12
+00:00:27,750 --> 00:00:31,500
+Nên em coi là rác ven đường

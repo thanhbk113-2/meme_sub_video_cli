@@ -2,11 +2,10 @@
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
-from .layout import measure_multiline
+from .layout import FONT_DIALOG, FONT_UI_BOLD, _font_path, measure_multiline
 
-FONT_UI_BOLD = r"C:\Windows\Fonts\segoeuib.ttf"
-FONT_LYRIC_VI = r"C:\Windows\Fonts\arialbd.ttf"
-FONT_LYRIC_ZH = r"C:\Windows\Fonts\simhei.ttf"
+FONT_LYRIC_VI = _font_path("Anton-Regular.ttf")
+FONT_LYRIC_ZH = _font_path("simhei.ttf")
 
 VN_REQUIRED = "ÁÀẢÃẠĂẮẰẲẴẶÂẤẦẨẪẬĐÉÈẺẼẸÊẾỀỂỄỆÍÌỈĨỊÓÒỎÕỌÔỐỒỔỖỘƠỚỜỞỠỢÚÙỦŨỤƯỨỪỬỮỰÝỲỶỸỴ"
 

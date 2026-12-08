@@ -1,7 +1,16 @@
 """Bubble wrapping, safe placement, overlap resolution, and mandatory pre-render asserts."""
+import os
 from PIL import Image, ImageDraw, ImageFont
 
-FONT_UI_BOLD = r"C:\Windows\Fonts\segoeuib.ttf"
+
+def _font_path(name: str) -> str:
+    sys_p = os.path.join(r"C:\Windows\Fonts", name)
+    usr_p = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "Windows", "Fonts", name)
+    return sys_p if os.path.isfile(sys_p) or not os.path.isfile(usr_p) else usr_p
+
+
+FONT_DIALOG = _font_path("Inter-Medium.otf")
+FONT_UI_BOLD = _font_path("Inter-Bold.otf")
 
 
 def wrap_text(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.FreeTypeFont, max_w: int, max_lines: int = 3) -> str:
@@ -150,7 +159,7 @@ def layout_segment(
 ) -> list[tuple[str, tuple[int, int, int, int], tuple[int, int, int, int], str, ImageFont.FreeTypeFont, str | None]]:
     """Lay out all bubbles in one sub-segment, wrapping & shrinking 22->18px + nudging to avoid overlaps."""
     for font_pt in (22, 20, 19, 18):
-        f_dlg = ImageFont.truetype(FONT_UI_BOLD, max(12, int(round(font_pt * s_scale))))
+        f_dlg = ImageFont.truetype(FONT_DIALOG, max(12, int(round(font_pt * s_scale))))
         f_lbl = ImageFont.truetype(FONT_UI_BOLD, max(12, int(round(font_pt * s_scale))))
         built = []
         for kind, orig, text, role in items:

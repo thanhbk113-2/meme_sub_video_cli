@@ -230,27 +230,6 @@ def split_scenes(frames_dir: str, n: int, cut_thr: float = 25.0) -> list[tuple[i
     return scenes
 
 
-def split_subsegments(frames_dir: str, scenes: list[tuple[int, int]], height: int, spike_thr: float | None = None) -> list[tuple[int, int, int]]:
-    """Split each scene at intra-scene dialogue changes; returns (start_frame, end_frame, scene_idx)."""
-    s_scale = height / 720.0
-    if spike_thr is None:
-        spike_thr = max(1.5, 8.0 * min(1.0, s_scale))
-    y0, y1 = int(200 * s_scale), int(580 * s_scale)
-    subs = []
-    for si, (s, e) in enumerate(scenes):
-        cuts = [s]
-        prev = read_frame(frames_dir, s)[y0:y1, :].astype(np.float32)
-        for i in range(s + 1, e + 1):
-            cur = read_frame(frames_dir, i)[y0:y1, :].astype(np.float32)
-            if float(np.abs(cur - prev).mean()) > spike_thr and (i - cuts[-1]) >= 8:
-                cuts.append(i)
-            prev = cur
-        cuts.append(e + 1)
-        for k in range(len(cuts) - 1):
-            subs.append((cuts[k], cuts[k + 1] - 1, si))
-    return subs
-
-
 def detect_loops(frames_dir: str, scenes: list[tuple[int, int]], thr: float = 5.0) -> list[tuple[int, int]]:
     """Return list of (scene_idx, matched_earlier_scene_idx) when scenes repeat."""
     thumbs = []
