@@ -31,7 +31,7 @@ xóa logo Bilibili tĩnh (nếu có) → xóa lời nhạc cũ → chèn bong b�
 pip install -r requirements.txt
 ```
 
-> Lưu ý Windows: font dùng mặc định là `Inter-Medium.otf` (thoại), `Inter-Bold.otf` (tiêu đề/nhãn), `Anton-Regular.ttf` (lời nhạc Việt) và `simhei.ttf` trong `C:\Windows\Fonts\` hoặc `%LOCALAPPDATA%\Microsoft\Windows\Fonts\`. Không dùng `ARIALNB.TTF` vì thiếu dấu tiếng Việt.
+> Font mặc định đã đóng gói sẵn trong thư mục `fonts/` (`Inter-ExtraBold.otf` tiêu đề `34px`, `Inter-Medium.otf` thoại `26px`, `Inter-Bold.otf` nhãn `24px`, `Anton-Regular.ttf` lời nhạc Việt `46px`); riêng chữ Trung lời nhạc vẫn dùng `simhei.ttf` của Windows (`C:\Windows\Fonts\`). Không dùng `ARIALNB.TTF` vì thiếu dấu tiếng Việt.
 
 ---
 
@@ -234,7 +234,7 @@ Mặc định xuất cạnh video nguồn; riêng video tải trong `.meme_sub_f
 
 - **`Không đủ dung lượng` / `No space left on device`**: rawvideo tách khung lớn hơn MP4 nén nhiều lần. Ước tính `số_khung × rộng × cao × 3` byte; video 1440×1080, 839 khung cần khoảng 3,65 GiB chưa kể dự phòng và các bước sau. Công cụ kiểm tra chỗ trống trước giải mã, báo dung lượng cần/còn và xóa rawvideo dở nếu FFmpeg thất bại. Giải phóng ổ đĩa hoặc đặt `TEMP`/`TMP` sang ổ còn trống rồi khởi động lại ứng dụng khi dữ liệu tạm dùng thư mục hệ thống.
 - **`Missing required dich.json`**: thiếu `dich.json` trong thư mục; bổ sung file hoặc truyền `--ai-json` / `--skip-a`.
-- **`Font ... missing Vietnamese glyphs`**: font thiếu dấu tiếng Việt; kiểm tra lại `Inter-Medium.otf`, `Inter-Bold.otf` và `Anton-Regular.ttf` trong `C:\Windows\Fonts\` hoặc `%LOCALAPPDATA%\Microsoft\Windows\Fonts\`.
+- **`Font ... missing Vietnamese glyphs`**: font thiếu dấu tiếng Việt; kiểm tra đủ 4 font trong thư mục `fonts/` của dự án (`Inter-ExtraBold.otf`, `Inter-Medium.otf`, `Inter-Bold.otf`, `Anton-Regular.ttf`).
 - **`[WARN] cv2.xphoto missing`**: máy đang cài `opencv-python` thường thay vì `opencv-contrib-python`; chạy `pip uninstall -y opencv-python && pip install opencv-contrib-python` để dùng `SHIFTMAP` khi xóa logo Bilibili trên nền nhiều chi tiết.
 - **Lỗi layout**: CLI in gợi ý rút gọn câu hoặc tên vai khi chữ quá 3 dòng, tràn vùng lời nhạc, vượt biên hoặc đè nhau, rồi vẫn dừng bằng lỗi gốc.
 - **Chạy kiểm tra tự động**: `python -m pytest`

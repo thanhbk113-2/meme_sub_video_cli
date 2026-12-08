@@ -40,6 +40,7 @@ from .renderer import (
     FONT_DIALOG,
     FONT_LYRIC_VI,
     FONT_LYRIC_ZH,
+    FONT_TITLE,
     FONT_UI_BOLD,
     apply_1x1_canvas,
     blend_layer,
@@ -223,7 +224,7 @@ def _layout_step_a(
 
     dummy = Image.new("RGBA", (W, H))
     ddraw = ImageDraw.Draw(dummy)
-    f_title = ImageFont.truetype(FONT_UI_BOLD, max(14, int(round(25 * s_scale))))
+    f_title = ImageFont.truetype(FONT_TITLE, max(14, int(round(34 * s_scale))))
     title_box = (
         compute_bubble_box(ddraw, "title", title_orig, title_cue[2], f_title, W, H, s_scale)
         if title_cue[2]
@@ -268,7 +269,7 @@ def _apply_layout_overrides(
         tw, th, _, _ = measure_multiline(ddraw, title_text, f_title, gap)
         if tw > (title_box[2] - title_box[0]) - 2 * pad_x or th > (title_box[3] - title_box[1]) - 2 * pad_y:
             title_text, f_title = fit_text_in_box(
-                ddraw, title_text.replace("\n", " "), title_box, FONT_UI_BOLD, 25, 12, pad_x, pad_y, s_scale, max_lines=4
+                ddraw, title_text.replace("\n", " "), title_box, FONT_TITLE, 34, 12, pad_x, pad_y, s_scale, max_lines=4
             )
 
     skip_bubbles: set[tuple[int, int]] = set()
@@ -292,7 +293,8 @@ def _apply_layout_overrides(
             pad_y = int(round((9 if kind == "dialog" else 6) * s_scale))
             clean_txt = txt.replace("\n", " ") if kind == "dialog" else txt
             new_txt, new_font = fit_text_in_box(
-                ddraw, clean_txt, new_box, FONT_DIALOG if kind == "dialog" else FONT_UI_BOLD, 22, 12, pad_x, pad_y, s_scale,
+                ddraw, clean_txt, new_box, FONT_DIALOG if kind == "dialog" else FONT_UI_BOLD,
+                26 if kind == "dialog" else 24, 12, pad_x, pad_y, s_scale,
                 max_lines=4 if kind == "dialog" else 2,
                 allow_wrap=(kind == "dialog"),
             )
@@ -319,7 +321,8 @@ def _apply_layout_overrides(
                 pad_x = int(round((14 if kind == "dialog" else 12) * s_scale))
                 pad_y = int(round((9 if kind == "dialog" else 6) * s_scale))
                 new_txt, new_font = fit_text_in_box(
-                    ddraw, txt.replace("\n", " "), new_box, FONT_DIALOG if kind == "dialog" else FONT_UI_BOLD, 22, 12, pad_x, pad_y, s_scale,
+                    ddraw, txt.replace("\n", " "), new_box, FONT_DIALOG if kind == "dialog" else FONT_UI_BOLD,
+                    26 if kind == "dialog" else 24, 12, pad_x, pad_y, s_scale,
                     max_lines=4 if kind == "dialog" else 2,
                     allow_wrap=(kind == "dialog"),
                 )
@@ -519,9 +522,10 @@ def main(argv: list[str] | None = None) -> None:
             flush=True,
         )
         return
-    validate_vn_font(FONT_DIALOG, 22)
-    validate_vn_font(FONT_UI_BOLD, 25)
-    validate_vn_font(FONT_LYRIC_VI, 26)
+    validate_vn_font(FONT_TITLE, 34)
+    validate_vn_font(FONT_DIALOG, 26)
+    validate_vn_font(FONT_UI_BOLD, 24)
+    validate_vn_font(FONT_LYRIC_VI, 46)
 
     meta = probe_media(inp["video"])
     W, H, fps = meta["width"], meta["height"], meta["fps"]
@@ -686,7 +690,7 @@ def main(argv: list[str] | None = None) -> None:
         lyric_sprites = []
         if do_b:
             f_zh = ImageFont.truetype(FONT_LYRIC_ZH, max(12, int(round(22 * s_scale))))
-            f_vi = ImageFont.truetype(FONT_LYRIC_VI, max(14, int(round(26 * s_scale))))
+            f_vi = ImageFont.truetype(FONT_LYRIC_VI, max(14, int(round(46 * s_scale))))
             lyric_sprites = [
                 (t0, t1, *build_lyric_sprite(W, zh, vi.upper(), f_zh, f_vi, args.lyric_style, s_scale))
                 for t0, t1, zh, vi in lyrics

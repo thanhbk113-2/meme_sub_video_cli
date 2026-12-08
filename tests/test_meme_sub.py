@@ -8,7 +8,7 @@ from meme_sub.detector import parse_lyric_srt
 from meme_sub.layout import compute_bubble_box, layout_segment, verify_layout
 from meme_sub.logo_clean import detect_logo_box
 from meme_sub.lyric_erase import count_pink_pixels, erase_frame_lyrics
-from meme_sub.renderer import FONT_DIALOG, FONT_LYRIC_VI, FONT_UI_BOLD, apply_1x1_canvas, validate_vn_font
+from meme_sub.renderer import FONT_DIALOG, FONT_LYRIC_VI, FONT_TITLE, FONT_UI_BOLD, apply_1x1_canvas, validate_vn_font
 
 
 def test_parse_lyric_srt(tmp_path):
@@ -20,9 +20,10 @@ def test_parse_lyric_srt(tmp_path):
 
 
 def test_vn_fonts_support_all_diacritics():
-    validate_vn_font(FONT_DIALOG, 22)
+    validate_vn_font(FONT_TITLE, 34)
+    validate_vn_font(FONT_DIALOG, 26)
     validate_vn_font(FONT_UI_BOLD, 24)
-    validate_vn_font(FONT_LYRIC_VI, 26)
+    validate_vn_font(FONT_LYRIC_VI, 46)
     with pytest.raises(ValueError):
         validate_vn_font(r"C:\Windows\Fonts\ARIALNB.TTF", 26)
 

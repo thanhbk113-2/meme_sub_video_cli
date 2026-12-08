@@ -3,12 +3,19 @@ import os
 from PIL import Image, ImageDraw, ImageFont
 
 
+_FONTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fonts")
+
+
 def _font_path(name: str) -> str:
+    repo_p = os.path.join(_FONTS_DIR, name)
+    if os.path.isfile(repo_p):
+        return repo_p
     sys_p = os.path.join(r"C:\Windows\Fonts", name)
     usr_p = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "Windows", "Fonts", name)
     return sys_p if os.path.isfile(sys_p) or not os.path.isfile(usr_p) else usr_p
 
 
+FONT_TITLE = _font_path("Inter-ExtraBold.otf")
 FONT_DIALOG = _font_path("Inter-Medium.otf")
 FONT_UI_BOLD = _font_path("Inter-Bold.otf")
 
@@ -158,9 +165,9 @@ def layout_segment(
     s_scale: float,
 ) -> list[tuple[str, tuple[int, int, int, int], tuple[int, int, int, int], str, ImageFont.FreeTypeFont, str | None]]:
     """Lay out all bubbles in one sub-segment, wrapping & shrinking 22->18px + nudging to avoid overlaps."""
-    for font_pt in (22, 20, 19, 18):
-        f_dlg = ImageFont.truetype(FONT_DIALOG, max(12, int(round(font_pt * s_scale))))
-        f_lbl = ImageFont.truetype(FONT_UI_BOLD, max(12, int(round(font_pt * s_scale))))
+    for dlg_pt, lbl_pt in ((26, 24), (24, 22), (22, 20), (20, 18)):
+        f_dlg = ImageFont.truetype(FONT_DIALOG, max(12, int(round(dlg_pt * s_scale))))
+        f_lbl = ImageFont.truetype(FONT_UI_BOLD, max(12, int(round(lbl_pt * s_scale))))
         built = []
         for kind, orig, text, role in items:
             font = f_dlg if kind == "dialog" else f_lbl
@@ -219,7 +226,7 @@ def fit_text_in_box(
     max_tw = max(16, (box[2] - box[0]) - 2 * pad_x)
     max_th = max(12, (box[3] - box[1]) - 2 * pad_y)
     gap = max(2, int(round(4 * s_scale)))
-    sizes = [pt for pt in (start_pt, 22, 20, 19, 18, 16, 14, min_pt) if min_pt <= pt <= start_pt]
+    sizes = [pt for pt in (start_pt, 34, 26, 24, 22, 20, 19, 18, 16, 14, min_pt) if min_pt <= pt <= start_pt]
     sizes = list(dict.fromkeys(sizes)) or [min_pt]
     best = (text, ImageFont.truetype(font_path, max(10, int(round(sizes[-1] * s_scale)))))
     for pt in sizes:

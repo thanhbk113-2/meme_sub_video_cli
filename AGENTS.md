@@ -12,6 +12,7 @@ Tài liệu kỹ thuật dành cho AI / lập trình viên bảo trì và mở r
 ├── AGENTS.md                 # Tài liệu kỹ thuật bảo trì dự án
 ├── README.md                 # Hướng dẫn sử dụng cho người dùng cuối
 ├── requirements.txt          # opencv-contrib-python, numpy, pillow, pytest
+├── fonts/                    # Inter-ExtraBold.otf, Inter-Medium.otf, Inter-Bold.otf, Anton-Regular.ttf
 ├── meme_sub/
 │   ├── __init__.py           # Version package (__version__ = "1.0.0")
 │   ├── probe.py              # ffprobe, tách khung (-fps_mode passthrough), cắt cảnh (cứng & fade đen), vòng lặp, CapCut endcard
@@ -19,7 +20,7 @@ Tài liệu kỹ thuật dành cho AI / lập trình viên bảo trì và mở r
 │   ├── lyric_erase.py        # Bước C: xóa lời cũ (hồng sáng/mờ / trắng+glow xanh) bằng khung sạch hoặc INPAINT_TELEA
 │   ├── detector.py           # Tiện ích SRT cho loinhac.srt, ghi <stem>_vietsub.srt & dịch mốc thời gian (--sync)
 │   ├── ai_detect.py          # Đọc JSON tọa độ AI (--ai-json: norm1000/pixel, keyframes) & xuất lưới thước 0..1000 (--export-grid)
-│   ├── layout.py             # Wrap tối đa 3 dòng, thu chữ 22→18pt + nhích tách dọc chống đè, fit_text_in_box & assert biên an toàn
+│   ├── layout.py             # Wrap tối đa 3 dòng, thu chữ thoại 26→20pt / nhãn 24→18pt + nhích tách dọc, fit_text_in_box & assert biên an toàn
 │   ├── renderer.py           # Vẽ bong bóng (A), lời neon wipe+fade (B), nền 1:1 sạch/full/black/crop (D)
 │   ├── audio_mux.py          # Bước B3: tính lịch khung lặp (extend/cut), cắt/hủy cắt MP3, dựng FFmpeg copy/aac/amix & bộ lọc AUDIO_FILTERS
 │   ├── fetch_audio.py        # Tải MP3 TikTok (tikwm) & MP4 Bilibili (DASH video+audio, tải ranged bằng urllib rồi ghép ffmpeg), port từ com-bi-tik API
@@ -43,9 +44,9 @@ Tài liệu kỹ thuật dành cho AI / lập trình viên bảo trì và mở r
   - Khi giữ nguyên độ dài và không có MP3 (`-c:a copy`), **không thêm `-shortest`** vì stream âm thanh thực tế có thể ngắn hơn video vài khung (ví dụ `21.000s` vs `21.133s`) gây cắt cụt khung hình cuối.
 - **OpenCV (`opencv-contrib-python`) + NumPy**:
   - Cần `opencv-contrib-python` cho `cv2.xphoto.inpaint(..., INPAINT_SHIFTMAP)`; nếu thiếu `cv2.xphoto`, `logo_clean.py` tự fallback sang `INPAINT_TELEA` kèm cảnh báo.
-- **Pillow (`PIL`)** + Font Windows (`layout._font_path` ưu tiên `C:\Windows\Fonts`, fallback `%LOCALAPPDATA%\Microsoft\Windows\Fonts`):
-  - Dùng `Inter-Medium.otf` (`FONT_DIALOG`, thoại), `Inter-Bold.otf` (`FONT_UI_BOLD`, tiêu đề/nhãn/lưới AI), `Anton-Regular.ttf` (`FONT_LYRIC_VI`, lời Việt neon IN HOA), `simhei.ttf` (`FONT_LYRIC_ZH`, lời Trung).
-  - `renderer.validate_vn_font` kiểm tra đủ toàn bộ ký tự hoa tiếng Việt cho `FONT_DIALOG`, `FONT_UI_BOLD` và `FONT_LYRIC_VI` trước khi chạy; **cấm `ARIALNB.TTF`** (thiếu glyph `Ừ, Ư, Ớ, Ố...`).
+- **Pillow (`PIL`)** + Font (`layout._font_path` ưu tiên thư mục `fonts/` trong repo, rồi `C:\Windows\Fonts`, fallback `%LOCALAPPDATA%\Microsoft\Windows\Fonts`):
+  - Dùng `Inter-ExtraBold.otf` (`FONT_TITLE`, tiêu đề `34px`), `Inter-Medium.otf` (`FONT_DIALOG`, thoại `26px`), `Inter-Bold.otf` (`FONT_UI_BOLD`, nhãn `24px`/lưới AI), `Anton-Regular.ttf` (`FONT_LYRIC_VI`, lời Việt neon IN HOA `46px`), `simhei.ttf` (`FONT_LYRIC_ZH`, lời Trung `22px`).
+  - `renderer.validate_vn_font` kiểm tra đủ toàn bộ ký tự hoa tiếng Việt cho `FONT_TITLE`, `FONT_DIALOG`, `FONT_UI_BOLD` và `FONT_LYRIC_VI` trước khi chạy; **cấm `ARIALNB.TTF`** (thiếu glyph `Ừ, Ư, Ớ, Ố...`).
 
 ---
 
@@ -104,7 +105,7 @@ flowchart TD
 - `cli.py` tự động nạp `dich.json` trong `--dir` (hoặc qua `--ai-json`), chỉ bỏ qua khi truyền `--skip-a` (hoặc truyền `--only-a` để chỉ chạy Bước `A` + tùy chọn `D`, bỏ qua `E/C/loinhac.srt/nhac.mp3`; `--skip-a` và `--only-a` loại trừ nhau). Đã gỡ bỏ hoàn toàn luồng đọc `dich.srt` + dò hộp bằng màu cố định (`--dich`, `--labels`, `--dry-run`, `_match_step_a`, `detect_title_box`, `detect_subsegment_boxes`, `match_cues_to_subsegments`, `track_moving_bubbles`, `split_subsegments`). Cờ `--export-grid` chỉ cần video nguồn và thoát ngay sau khi xuất ảnh lưới. Cờ `--skip-mp3` bỏ qua riêng `nhac.mp3`/`--mp3` nhưng giữ `loinhac.srt`. Đầu ra `<stem>_vietsub.srt` không bao giờ ghi đè `loinhac.srt` (trùng path tự đổi thành `<stem>_vietsub_out.srt`).
 - `detector.py` chỉ giữ phần tiện ích SRT (`parse_lyric_srt`, `write_dialog_srt`, `shift_cues`, `shift_srt_file`, `fmt_srt_time`, kiểm tra cú pháp `_iter_validated_srt_blocks` / `_parse_time_range` / `_ts_to_sec` cho `loinhac.srt`).
 - `track_ai_bubbles`: tính độ dịch từng khung trực tiếp từ `keyframes` trong JSON AI; hộp đứng yên giữ nguyên trong lớp tĩnh.
-- `layout.layout_segment` + `verify_layout`: wrap tối đa 3 dòng, tự thử `22 → 20 → 19 → 18pt` đồng bộ cho thoại + nhãn và `_nudge_vertical_overlaps` nhích tách dọc, rồi ngang trong phần biên dư nếu cần; wrap theo bề rộng hộp gốc (tối thiểu `220*s`), biên phủ tối thiểu `max(3, 6*s)` và giữ `edge` nhỏ ở độ phân giải thấp (`360p`/`270p`) để không kẹt sát mép; `compute_bubble_box` kẹp `dialog` dưới `165*s` khi có đủ chỗ; `verify_layout(..., skip_title, skip_bubbles, check_lyric_band)` cho phép bỏ assert vùng lời nhạc khi `do_b=False` và bỏ qua các hộp đã chỉnh tay qua `--layout-json`. `renderer.render_static_overlay` bỏ qua vẽ tiêu đề nếu `title_text` rỗng.
+- `layout.layout_segment` + `verify_layout`: wrap tối đa 3 dòng, tự thử cặp cỡ `(26, 24) → (24, 22) → (22, 20) → (20, 18)pt` (thoại/nhãn) và `_nudge_vertical_overlaps` nhích tách dọc, rồi ngang trong phần biên dư nếu cần; wrap theo bề rộng hộp gốc (tối thiểu `220*s`), biên phủ tối thiểu `max(3, 6*s)` và giữ `edge` nhỏ ở độ phân giải thấp (`360p`/`270p`) để không kẹt sát mép; `compute_bubble_box` kẹp `dialog` dưới `165*s` khi có đủ chỗ; `verify_layout(..., skip_title, skip_bubbles, check_lyric_band)` cho phép bỏ assert vùng lời nhạc khi `do_b=False` và bỏ qua các hộp đã chỉnh tay qua `--layout-json`. `renderer.render_static_overlay` bỏ qua vẽ tiêu đề nếu `title_text` rỗng.
 - `--layout-json`: `cli._apply_layout_overrides` nhận JSON `{title_box, bubbles: {"seg:bi": box}, added_bubbles: {"seg": [...]}}`, kẹp biên và tự co chữ bằng `fit_text_in_box`.
 - `cli.py` `--preview-only`: ghi PNG bằng `cv2.imencode(".png", fr)[1].tofile(...)` (tránh lỗi `cv2.imwrite` trên đường dẫn Unicode Windows).
 - **Gợi ý lỗi layout**: CLI bắt `AssertionError` từ `verify_layout`, in gợi ý rút gọn thoại/tiêu đề/tên vai trong `dich.json` theo loại lỗi và thời gian nếu thông báo có `Frames s-e`, sau đó ném lại lỗi.
@@ -116,7 +117,7 @@ flowchart TD
 - `build_ffmpeg_cmd` + `--sync`: `cli.py` đo `probe_duration(mp3)`; nếu video dài hơn MP3 quá 1 khung thì `trim_sec = dur_video - dur_mp3`, tách khung bằng `extract_frames(..., start_sec=trim_sec)` và truyền `trim_sec` vào `build_ffmpeg_cmd`. `shift_cues` dời `loinhac.srt` và `_shift_items` dời `items` trong `dich.json` sớm đúng `trim_sec`.
 - **Dọn file xuất cũ (`cli.py`)**: sau khi encode + post-check thành công, `cleanup_stale_outputs(target_dir, stem, keep_paths, protected_paths)` xóa các bản `<stem>_*.mp4` / `<stem>_*.srt` do công cụ tạo (chỉ khi mọi token đều thuộc `_OUTPUT_TAGS` = tag hiện tại + khóa `AUDIO_FILTERS`), luôn giữ `out_mp4`/`out_srt` mới và bảo vệ file nguồn (`video`/`loinhac`/`mp3`). Cờ `--keep-old-outputs` tắt dọn. `--preview-only` không dọn.
 - **Tải về ghi đè (`fetch_audio.py`)**: `_fresh_target(work_dir, stem, ext)` xóa bản cùng tên cũ và các bản `_2`, `_3`… (kèm `.bak`) trước khi tải, nên tải lại cùng link/tên không sinh file dư.
-- **Lời neon (B)**: `simhei` `22*s` + `arialbd` `26*s` (hỗ trợ `zh_vi` / `vi_only`, pre-render bằng `build_lyric_sprite`), fade `0.14s` + wipe mềm trái→phải (`apply_lyric_wipe_fade`) đặt tại `lyric_y = max(74*s, title_info[0][3] + 3*s)` khi bật Bước A để không bị hộp tiêu đề vàng đè lên dòng chữ Trung.
+- **Lời neon (B)**: `simhei` `22*s` + `Anton-Regular` `46*s` (hỗ trợ `zh_vi` / `vi_only`, pre-render `strip_h = 120*s` bằng `build_lyric_sprite`), fade `0.14s` + wipe mềm trái→phải (`apply_lyric_wipe_fade`) đặt tại `lyric_y = max(74*s, title_info[0][3] + 3*s)` khi bật Bước A để không bị hộp tiêu đề vàng đè lên dòng chữ Trung.
 - **Ghép overlay (`renderer.py` + `cli.py`)**: `rgba_to_layer` cắt sprite về bbox + precompute BGR/alpha; `blend_layer(..., dy=0, dx=0)` alpha-blend bằng numpy chỉ trong bbox (không chuyển cả khung sang PIL RGBA nữa); bong bóng di chuyển được tách bằng `render_bubble_overlay` vào `moving_layers` và dịch theo `(dx, dy)` từng khung. `wipe_alpha` vector hóa wipe+fade (thay vòng 14 cột). `cli.py` render song song bằng `ThreadPoolExecutor` (`min(8, cpu_count)`, cửa sổ `workers*4` giữ thứ tự), ghi frame theo thứ tự vào pipe FFmpeg.
 - **Tỷ lệ `1:1` (D)**: `apply_1x1_canvas` làm chẵn kích thước đích `S`; `blur_clean` cắt/lật dải sạch phía dưới dải tiêu đề vàng (`max(74*s, yel_bottom + pad)` trên `0..160*s`) đè lên vùng tiêu đề vàng gốc trước khi scale-to-cover và `GaussianBlur(sigma * S / 960)`. 4 mức mờ: `light (15, -0.04)`, `medium (30, -0.08)`, `strong (50, -0.10)`, `very_strong (80, -0.12)`.
 

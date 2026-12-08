@@ -2,7 +2,7 @@
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
-from .layout import FONT_DIALOG, FONT_UI_BOLD, _font_path, measure_multiline
+from .layout import FONT_DIALOG, FONT_TITLE, FONT_UI_BOLD, _font_path, measure_multiline
 
 FONT_LYRIC_VI = _font_path("Anton-Regular.ttf")
 FONT_LYRIC_ZH = _font_path("simhei.ttf")
@@ -101,7 +101,7 @@ def build_lyric_sprite(
     lyric_style: str,
     s_scale: float,
 ) -> tuple[Image.Image, int, int]:
-    strip_h = max(60, int(round(110 * s_scale)))
+    strip_h = max(60, int(round(120 * s_scale)))
     glow_img = Image.new("RGBA", (W, strip_h), (0, 0, 0, 0))
     gd = ImageDraw.Draw(glow_img)
     zh_txt = zh if (lyric_style == "zh_vi" and zh) else ""
