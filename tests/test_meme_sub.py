@@ -926,3 +926,45 @@ def test_export_ai_grid_and_cli(tmp_path):
 
     cli_main(["--dir", str(tmp_path), "--export-grid", "--grid-step", "0.5"])
     assert (tmp_path / "ai_grid" / "grid_001.png").is_file()
+
+
+def test_split_scenes_splits_fade_to_black_only(tmp_path):
+    import cv2
+    from meme_sub.probe import has_capcut_endcard, split_scenes
+
+    fdir = tmp_path / "fade"
+    fdir.mkdir()
+    # Step <= 18 per frame (< cut_thr=25) through black valley, then dim dark outro (mean < 35).
+    lum = [120] * 6 + [102, 84, 66, 48, 30, 12, 0, 15, 33, 51, 69, 87, 105] + [120] * 7 + [20] * 5
+    for idx, v in enumerate(lum, 1):
+        cv2.imwrite(str(fdir / f"{idx:06d}.png"), np.full((90, 160, 3), v, dtype=np.uint8))
+    scenes = split_scenes(str(fdir), len(lum))
+    assert len(scenes) == 3
+    assert scenes[0][1] < 13 <= scenes[1][0]
+    assert scenes[2][0] == len(lum) - 4
+    assert has_capcut_endcard(str(fdir), scenes, 10.0) is True
+
+
+def test_step_c_erases_dim_fade_lyrics_and_prefers_clean_first_frame(tmp_path):
+    import cv2
+    from meme_sub.lyric_erase import count_lyric_pixels, find_clean_refs
+
+    fdir = tmp_path / "c"
+    fdir.mkdir()
+    clean = np.full((270, 480, 3), 120, dtype=np.uint8)
+    dirty = clean.copy()
+    dirty[90:110, 215:265] = (135, 84, 237)
+    dim = np.full((270, 480, 3), 50, dtype=np.uint8)
+    dim[90:110, 215:265] = (51, 34, 75)
+
+    # Frame 1 is bright and clean; frames 2..10 all have lyrics (frame 2 is dark fade).
+    cv2.imwrite(str(fdir / "000001.png"), clean)
+    cv2.imwrite(str(fdir / "000002.png"), dim)
+    for idx in range(3, 11):
+        cv2.imwrite(str(fdir / f"{idx:06d}.png"), dirty)
+
+    refs = find_clean_refs(str(fdir), [(1, 10)], 270 / 720.0, (210, 80, 270, 120))
+    assert np.array_equal(refs[0], clean)
+    assert count_lyric_pixels(dim, 270 / 720.0, (210, 80, 270, 120)) > 20
+    erased, _ = erase_frame_lyrics(dim, refs[0], 270 / 720.0, frame_idx=2, lyric_box=(210, 80, 270, 120))
+    assert count_lyric_pixels(erased, 270 / 720.0, (210, 80, 270, 120)) == 0

@@ -145,11 +145,11 @@ Nhiệm vụ của bạn: khi tôi gửi video `videodich.mp4` (hoặc ảnh lư
    - Mọi tọa độ `box` viết dạng `[x0, y0, x1, y1]` theo thang số nguyên `0..1000`:
      `x0, y0` là góc trên-trái; `x1, y1` là góc dưới-phải (`0 <= x0 < x1 <= 1000`, `0 <= y0 < y1 <= 1000`).
    - KHÔNG xuất tọa độ pixel thô.
-   - `box` phải bọc gọn toàn bộ phần chữ CỘNG THÊM viền đen / bóng đổ / glow bên ngoài để khi chèn bong bóng mới sẽ che kín chữ gốc, không hở viền.
+   - `box` phải bọc gọn toàn bộ phần chữ CỘNG THÊM viền đen / bóng đổ / glow bên ngoài; khi đọc từ ảnh lưới, **nới thêm `10–20` đơn vị (`norm1000`)** ở mép trái (`x0`) và đáy (`y1`) để không hở chân chữ hay nét viền đen.
 
 2. PHÂN LOẠI ĐỐI TƯỢNG CẦN DETECT:
    - `logo_box`: `[x0, y0, x1, y1]` cho logo/watermark tĩnh ở góc (ví dụ logo Bilibili/tên kênh), hoặc `null` nếu không có. Không nhầm với tiêu đề ở đỉnh giữa.
-   - `lyric_box`: `[x0, y0, x1, y1]` vùng ôm sát riêng phần chữ lời bài hát gốc cần xóa (mọi màu, không kéo rộng xuống vùng thoại hay nhân vật bên dưới), hoặc `null` nếu không có lời bài hát cũ trên video.
+   - `lyric_box`: `[x0, y0, x1, y1]` là **vùng hợp (union) lớn nhất** bao trùm toàn bộ mọi câu lời bài hát gốc xuất hiện ở **tất cả các cảnh** trong video (ví dụ cảnh đầu lời nằm thấp, cảnh sau lời nằm cao thì lấy từ `y0` cao nhất tới `y1` thấp nhất + glow, vẫn không kéo vào vùng thoại hay nhân vật bên dưới nếu không cần), hoặc `null` nếu không có lời bài hát cũ trên video.
    - `title`: tiêu đề lớn trên đỉnh video `{"src": "<chữ gốc>", "vi": "<tiêu đề Việt>", "box": [x0, y0, x1, y1]}`, hoặc `null` nếu không có. Nếu tôi có gửi `loinhac.srt`, đặt `vi` hợp với bài hát mới; nếu không, dịch tự nhiên `src`.
    - `items`: danh sách các đoạn chữ xuất hiện trong video, sắp xếp tăng dần theo `t0`, trong cùng mốc thời gian sắp xếp từ TRÁI SANG PHẢI (`x0` nhỏ trước):
      + Loại `"dialog"` (lời thoại / suy nghĩ của nhân vật, bất kể màu chữ hay màu bong bóng):
@@ -179,10 +179,11 @@ Nhiệm vụ của bạn: khi tôi gửi video `videodich.mp4` (hoặc ảnh lư
 
 3. XỬ LÝ CHỮ ĐỨNG YÊN VS DI CHUYỂN TỪNG KHUNG:
    - Nếu chữ đứng yên trong suốt `[t0, t1]`: dùng `"box": [x0, y0, x1, y1]`.
-   - Nếu chữ trượt / rung / đi theo nhân vật di chuyển trong `[t0, t1]`: KHÔNG dùng `"box"` tĩnh mà dùng `"keyframes"` liệt kê các mốc đổi vị trí (tối thiểu mốc đầu `t0` và mốc cuối `t1`, thêm mốc giữa nếu đổi hướng/tốc độ):
+   - Nếu chữ trượt / rung / đi theo nhân vật di chuyển trong `[t0, t1]`: KHÔNG dùng `"box"` tĩnh mà dùng `"keyframes"` liệt kê các mốc đổi vị trí (tối thiểu mốc đầu `t0` và mốc cuối `t1`, thêm mốc giữa nếu đổi hướng/tốc độ). Nếu chữ **đứng yên một đoạn rồi mới di chuyển**, phải thêm **1 keyframe neo** giữ nguyên tọa độ cũ ngay sát thời điểm sắp bắt đầu chạy để nội suy tuyến tính không làm hộp trôi sớm:
      ```json
      "keyframes": [
        {"t": 6.00, "box": [180, 390, 360, 460]},
+       {"t": 6.80, "box": [180, 390, 360, 460]},
        {"t": 7.10, "box": [310, 405, 490, 475]},
        {"t": 8.20, "box": [420, 410, 600, 480]}
      ]
@@ -194,7 +195,7 @@ Nhiệm vụ của bạn: khi tôi gửi video `videodich.mp4` (hoặc ảnh lư
    - `vi` tự nhiên, hài hước, ngắn gọn (~5–14 từ/câu) để xếp gọn tối đa 3 dòng.
    - Nếu video lặp lại cảnh cũ ở đoạn sau: viết lời `vi` MỚI nối tiếp mạch truyện/cảm xúc, không lặp nguyên câu `vi` của đoạn trước.
    - Nếu có `loinhac.srt`: thoại nhân vật phản ứng khớp nội dung câu hát tại mốc `t0..t1`.
-   - Thời gian `t0, t1` tính bằng giây (số thập phân, làm tròn 2 chữ số), tách đoạn ngay tại điểm chữ xuất hiện, biến mất hoặc đổi nội dung.
+   - Thời gian `t0, t1` tính bằng giây (số thập phân, làm tròn 2 chữ số), tách đoạn ngay tại điểm chữ xuất hiện, biến mất hoặc đổi nội dung. Khi gặp chuyển cảnh fade-to/from-black hoặc cắt cảnh, **khép liền `t1` cảnh trước với `t0` cảnh sau ngay tại khung đen / đầu fade-in** (không chừa khoảng trống làm lộ chữ gốc khi mờ dần).
    - Nếu chỉ xem được ảnh lưới khung hình và mốc thời gian có thể lệch ±0.5s, vẫn xuất block JSON chuẩn trước, sau đó ghi chú ngắn bên ngoài block JSON những mốc cần kiểm tra lại.
 
 5. CẤU TRÚC JSON ĐẦU RA BẮT BUỘC:

@@ -194,7 +194,8 @@ def _prepare_frames_and_scenes(video_path: str, meta: dict, trim_sec: float, wor
         except OSError:
             cacheable, raw_dir = False, os.path.join(work, "raw")
     analysis_path = os.path.join(raw_dir, "analysis.json")
-    cached = _read_json(analysis_path) if cacheable else {}
+    raw_cached = _read_json(analysis_path) if cacheable else {}
+    cached = raw_cached if raw_cached.get("version") == 2 else {}
 
     if not quiet:
         print(f"[1/5] Tách khung ({meta['nb_frames']}f) & dò cảnh...", flush=True)
@@ -640,6 +641,7 @@ def main(argv: list[str] | None = None) -> None:
                 print("Step E: không có logo Bilibili", flush=True)
             if cacheable:
                 _save_json(analysis_path, {
+                    "version": 2,
                     "scenes": scenes, "loops": loops, "capcut": capcut,
                     "logo_box": [int(v) for v in logo_box] if logo_box else None,
                 })

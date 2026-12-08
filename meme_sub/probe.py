@@ -202,14 +202,32 @@ def read_frame(frames_dir: str, idx: int) -> np.ndarray:
 
 
 def split_scenes(frames_dir: str, n: int, cut_thr: float = 25.0) -> list[tuple[int, int]]:
-    prev, cuts = None, [1]
+    prev, cuts, means = None, [1], []
     for i in range(1, n + 1):
         g = cv2.resize(cv2.cvtColor(read_frame(frames_dir, i), cv2.COLOR_BGR2GRAY), (160, 90)).astype(np.float32)
+        means.append(float(g.mean()))
         if prev is not None and float(np.abs(g - prev).mean()) > cut_thr:
             cuts.append(i)
         prev = g
     cuts.append(n + 1)
-    return [(cuts[k], cuts[k + 1] - 1) for k in range(len(cuts) - 1)]
+    # Split fade-through-black valleys bounded by bright content on both sides.
+    scenes = []
+    for k in range(len(cuts) - 1):
+        cur_s, e = cuts[k], cuts[k + 1] - 1
+        while e - cur_s >= 10:
+            sub = means[cur_s - 1:e]
+            b1 = next((idx for idx, m in enumerate(sub) if m >= 35.0), None)
+            d0 = next((idx for idx in range(b1 + 1, len(sub)) if sub[idx] < 12.0), None) if b1 is not None else None
+            b2 = next((idx for idx in range(d0 + 1, len(sub)) if sub[idx] >= 35.0), None) if d0 is not None else None
+            if b2 is None:
+                break
+            cut_f = cur_s + min(range(d0, b2), key=lambda idx: sub[idx])
+            if cut_f - cur_s < 5 or e - cut_f < 5:
+                break
+            scenes.append((cur_s, cut_f - 1))
+            cur_s = cut_f
+        scenes.append((cur_s, e))
+    return scenes
 
 
 def split_subsegments(frames_dir: str, scenes: list[tuple[int, int]], height: int, spike_thr: float | None = None) -> list[tuple[int, int, int]]:

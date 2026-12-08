@@ -29,13 +29,14 @@ def lyric_mask(
     roi = frame[y0:y1, :]
     B, G, R = roi[:, :, 0].astype(int), roi[:, :, 1].astype(int), roi[:, :, 2].astype(int)
     pink_soft = (R - G > 14) & (R > 95) & (B - G > 2)
-    pink_neon = (R - G > 55) & (R > 150) & (B - G > 25)
+    pink_dim = (R > 35) & (R - G >= 10) & (B - G >= 3) & ((R - G) * 4 >= R)
+    pink_neon = ((R - G > 55) & (R > 150) & (B - G > 25)) | pink_dim
     blue = (B - R > 25) & (B > 130) & (B - G > 5)
     white = (R > 215) & (G > 215) & (B > 215)
 
     k15 = _odd(15 * s_scale)
     k25 = _odd(25 * s_scale)
-    near_glow = cv2.dilate((pink_soft | blue).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k15, k15))) > 0
+    near_glow = cv2.dilate((pink_soft | pink_dim | blue).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k15, k15))) > 0
     txt_white = white & near_glow
     near_txt = cv2.dilate(txt_white.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k25, k25))) > 0
     txt_glow = (blue | pink_soft) & near_txt
@@ -177,8 +178,8 @@ def find_clean_refs(
     refs = {}
     for si, (s, e) in enumerate(scenes):
         best_score, best_im = 1e18, None
-        scan = range(s + 2, e - 1) if (e - s >= 10) else range(s, e + 1)
-        for i in scan:
+        cands = []
+        for i in range(s, e + 1):
             im = read_frame(frames_dir, i)
             H, W = im.shape[:2]
             rx0, ry0, rx1, ry1 = _resolve_roi(W, H, s_scale, lyric_box)
@@ -189,9 +190,13 @@ def find_clean_refs(
             l_cnt = count_lyric_pixels(im, s_scale, lyric_box)
             g = cv2.cvtColor(im[cy0:cy1, cx0:cx1], cv2.COLOR_BGR2GRAY).astype(np.float32)
             grad = float(np.abs(np.diff(g, axis=1)).mean() + np.abs(np.diff(g, axis=0)).mean())
-            score = l_cnt * 100.0 + grad
-            if score < best_score:
+            cands.append((float(im.mean()), l_cnt * 100.0 + grad, im))
+        min_bright = 0.78 * float(np.percentile([m for m, _, _ in cands], 85)) if len(cands) >= 5 else 0.0
+        for mean_b, score, im in cands:
+            if mean_b >= min_bright and score < best_score:
                 best_score, best_im = score, im
+        if best_im is None:
+            best_score, best_im = min(((sc, im) for _, sc, im in cands), key=lambda x: x[0])
 
         mask, x0, y0, x1, y1 = lyric_mask(best_im, s_scale, lyric_box)
         if mask.sum() > 20:
