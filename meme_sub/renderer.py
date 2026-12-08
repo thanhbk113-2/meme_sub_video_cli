@@ -100,37 +100,48 @@ def build_lyric_sprite(
     f_vi: ImageFont.FreeTypeFont,
     lyric_style: str,
     s_scale: float,
+    lyric_gap: int = 8,
 ) -> tuple[Image.Image, int, int]:
-    strip_h = max(60, int(round(120 * s_scale)))
-    glow_img = Image.new("RGBA", (W, strip_h), (0, 0, 0, 0))
-    gd = ImageDraw.Draw(glow_img)
-    zh_txt = zh if (lyric_style == "zh_vi" and zh) else ""
+    zh_txt = zh.upper() if (lyric_style == "zh_vi" and zh) else ""
+    measure = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
     zh_w = 0
+    zh_y = 0
     if zh_txt:
-        zbb = gd.textbbox((0, 0), zh_txt, font=f_zh)
+        zbb = measure.textbbox((0, 0), zh_txt, font=f_zh)
         zh_w = zbb[2] - zbb[0]
-    vbb = gd.textbbox((0, 0), vi, font=f_vi)
+    vbb = measure.textbbox((0, 0), vi, font=f_vi)
     vi_w = vbb[2] - vbb[0]
 
-    zh_x, zh_y = (W - zh_w) / 2.0, int(round(6 * s_scale))
-    vi_x, vi_y = (W - vi_w) / 2.0, int(round((34 if zh_txt else 16) * s_scale))
+    top_pad = int(round((6 if zh_txt else 16) * s_scale))
+    zh_x, vi_x = (W - zh_w) / 2.0, (W - vi_w) / 2.0
+    if zh_txt:
+        zh_y = top_pad - zbb[1]
+        vi_y = zh_y + zbb[3] + int(round(lyric_gap * s_scale)) - vbb[1]
+    else:
+        vi_y = top_pad - vbb[1]
 
     neon_pink = (255, 20, 145, 255)
-    glow_stroke = max(2, int(round(5 * s_scale)))
+    glow_stroke = max(1, int(round(2 * s_scale)))
+    glow_blur_radius = max(2.0, 5.0 * s_scale)
+    visible_bottom = vi_y + vbb[3]
+    if zh_txt:
+        visible_bottom = max(visible_bottom, zh_y + zbb[3])
+    glow_pad = int(np.ceil(glow_blur_radius * 3 + glow_stroke))
+    strip_h = max(60, visible_bottom + glow_pad)
+
+    glow_img = Image.new("RGBA", (W, strip_h), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow_img)
     if zh_txt:
         gd.text((zh_x, zh_y), zh_txt, font=f_zh, fill=neon_pink, stroke_width=glow_stroke, stroke_fill=neon_pink)
     gd.text((vi_x, vi_y), vi, font=f_vi, fill=neon_pink, stroke_width=glow_stroke, stroke_fill=neon_pink)
-    glow_blur = glow_img.filter(ImageFilter.GaussianBlur(max(3.0, 8.0 * s_scale)))
+    glow_blur = glow_img.filter(ImageFilter.GaussianBlur(glow_blur_radius))
 
     fg = Image.new("RGBA", (W, strip_h), (0, 0, 0, 0))
     fd = ImageDraw.Draw(fg)
 
     def draw_lyric_line(x: float, y: int, text: str, font: ImageFont.FreeTypeFont) -> None:
-        dark_stroke = max(1, int(round(4 * s_scale)))
-        pink_stroke = max(1, int(round(2 * s_scale)))
-        fd.text((x, y), text, font=font, fill=(8, 0, 12, 255), stroke_width=dark_stroke, stroke_fill=(8, 0, 12, 255))
-        fd.text((x, y), text, font=font, fill=neon_pink, stroke_width=pink_stroke, stroke_fill=neon_pink)
-        fd.text((x, y), text, font=font, fill=(255, 248, 252, 255), stroke_width=1, stroke_fill=(255, 130, 195, 255))
+        dark = max(1, int(round(1 * s_scale)))
+        fd.text((x, y), text, font=font, fill=(255, 232, 244, 255),stroke_width=dark, stroke_fill=(8, 0, 12, 200))  # why: lõi sáng như ảnh mẫu, hồng chỉ ở glow
 
     if zh_txt:
         draw_lyric_line(zh_x, zh_y, zh_txt, f_zh)

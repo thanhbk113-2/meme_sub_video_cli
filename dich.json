@@ -1,236 +1,302 @@
 {
   "coord_space": "norm1000",
-  "logo_box": [35, 45, 300, 115],
-  "lyric_box": [290, 700, 700, 785],
+  "logo_box": null,
+  "lyric_box": [325, 630, 675, 720],
   "title": {
-    "src": "当穿越到古代唱《半壶纱》给皇帝听",
-    "vi": "Xuyên không hát Story Of A Warrior cho Vua nghe",
-    "box": [70, 10, 930, 115]
+    "src": "当你穿越后对秦始皇唱歌",
+    "vi": "Xuyên không hát cho Tần Thủy Hoàng nghe",
+    "box": [95, 15, 905, 130]
   },
   "items": [
     {
       "t0": 0.0,
-      "t1": 4.25,
+      "t1": 2.8,
       "kind": "dialog",
-      "role_src": "太监",
-      "role": "Thái giám",
-      "src": "*唱法有些怪异",
-      "vi": "Cách hát này nghe lạ quá",
-      "box": [55, 235, 315, 315]
+      "role_src": "胡亥",
+      "role": "Hồ Hợi",
+      "src": "*此人是谁",
+      "vi": "Tên này là ai vậy?",
+      "box": [130, 245, 365, 335]
     },
     {
       "t0": 0.0,
-      "t1": 8.3,
+      "t1": 40.08,
       "kind": "label",
-      "role_src": "太监",
-      "role": "Thái giám",
-      "box": [150, 690, 285, 770]
+      "role_src": "胡亥",
+      "role": "Hồ Hợi",
+      "box": [180, 610, 310, 710]
     },
     {
       "t0": 0.0,
-      "t1": 4.25,
-      "kind": "dialog",
-      "role_src": "皇上",
-      "role": "Hoàng Thượng",
-      "src": "*此人来自何处",
-      "vi": "Tên này từ đâu tới?",
-      "box": [305, 130, 625, 210]
+      "t1": 40.08,
+      "kind": "label",
+      "role_src": "秦始皇",
+      "role": "Tần Thủy Hoàng",
+      "box": [430, 525, 580, 610]
     },
     {
       "t0": 0.0,
-      "t1": 8.3,
+      "t1": 40.08,
       "kind": "label",
-      "role_src": "皇上",
-      "role": "Hoàng Thượng",
-      "box": [380, 480, 485, 555]
+      "role_src": "你",
+      "role": "Bạn",
+      "box": [540, 910, 620, 998]
     },
     {
       "t0": 0.0,
-      "t1": 4.25,
+      "t1": 2.8,
       "kind": "dialog",
-      "role_src": "太监",
-      "role": "Thái giám",
-      "src": "*回禀陛下",
-      "vi": "Khải bẩm bệ hạ",
-      "box": [660, 240, 885, 325]
+      "role_src": "穿越者",
+      "role": "Người xuyên không",
+      "src": "*这旋律...",
+      "vi": "Giai điệu này nghe quen...",
+      "box": [670, 235, 895, 340]
     },
     {
       "t0": 0.0,
-      "t1": 8.3,
+      "t1": 37.8,
       "kind": "label",
-      "role_src": "太监",
-      "role": "Thái giám",
-      "box": [745, 630, 880, 715]
+      "role_src": "穿越者",
+      "role": "Người xuyên không",
+      "box": [710, 590, 875, 685]
     },
     {
-      "t0": 4.25,
-      "t1": 8.3,
+      "t0": 2.8,
+      "t1": 6.8,
       "kind": "dialog",
-      "role_src": "太监",
-      "role": "Thái giám",
-      "src": "*与我朝唱法不同",
-      "vi": "Hát kiểu gì khác triều ta",
-      "box": [50, 230, 325, 315]
+      "role_src": "胡亥",
+      "role": "Hồ Hợi",
+      "src": "*为何后背发凉",
+      "vi": "Sao tự dưng lạnh sống lưng",
+      "box": [100, 270, 370, 360]
     },
     {
-      "t0": 4.25,
-      "t1": 8.3,
+      "t0": 2.8,
+      "t1": 6.8,
       "kind": "dialog",
-      "role_src": "太监",
-      "role": "Thái giám",
-      "src": "*此人说是来自中国",
-      "vi": "Hắn kể chuyện chiến binh",
-      "box": [615, 240, 935, 325]
+      "role_src": "穿越者",
+      "role": "Người xuyên không",
+      "src": "*是那首歌!",
+      "vi": "Chính là bài hát đó!",
+      "box": [665, 225, 905, 325]
     },
     {
-      "t0": 8.3,
-      "t1": 12.25,
+      "t0": 6.8,
+      "t1": 10.8,
       "kind": "dialog",
-      "role_src": "太监",
-      "role": "Thái giám",
-      "src": "*不会是在施展什么妖法吧",
-      "vi": "Hay là đang niệm yêu thuật?",
-      "box": [50, 210, 325, 320]
+      "role_src": "胡亥",
+      "role": "Hồ Hợi",
+      "src": "*再听听...",
+      "vi": "Nghe thêm xem sao...",
+      "box": [115, 260, 355, 365]
     },
     {
-      "t0": 8.3,
-      "t1": 25.3,
-      "kind": "label",
-      "role_src": "太监",
-      "role": "Thái giám",
-      "box": [145, 690, 275, 775]
-    },
-    {
-      "t0": 8.3,
-      "t1": 12.25,
+      "t0": 6.8,
+      "t1": 10.8,
       "kind": "dialog",
-      "role_src": "皇上",
-      "role": "Hoàng Thượng",
-      "src": "*中国?",
-      "vi": "Chiến binh?",
-      "box": [375, 125, 540, 205]
+      "role_src": "穿越者",
+      "role": "Người xuyên không",
+      "src": "*是那边过来的",
+      "vi": "Nhạc từ bên kia vọng tới",
+      "box": [625, 245, 930, 345]
     },
     {
-      "t0": 8.3,
-      "t1": 25.3,
-      "kind": "label",
-      "role_src": "皇上",
-      "role": "Hoàng Thượng",
-      "box": [375, 485, 490, 565]
-    },
-    {
-      "t0": 8.3,
-      "t1": 40.2,
-      "kind": "label",
-      "role_src": "太监",
-      "role": "Thái giám",
-      "box": [750, 650, 875, 730]
-    },
-    {
-      "t0": 12.25,
-      "t1": 15.8,
+      "t0": 10.8,
+      "t1": 14.3,
       "kind": "dialog",
-      "role_src": "皇上",
-      "role": "Hoàng Thượng",
-      "src": "*细说一下",
-      "vi": "Nói kỹ xem nào",
-      "box": [355, 130, 555, 210]
+      "role_src": "穿越者",
+      "role": "Người xuyên không",
+      "src": "*想家了",
+      "vi": "Tự nhiên thấy nhớ nhà quá",
+      "box": [690, 195, 890, 350]
+    },
+    {
+      "t0": 14.3,
+      "t1": 18.3,
+      "kind": "dialog",
+      "role_src": "穿越者",
+      "role": "Người xuyên không",
+      "src": "*我家人还好么",
+      "vi": "Không biết người nhà ổn không",
+      "box": [665, 210, 940, 310]
     },
     {
       "t0": 15.8,
-      "t1": 19.3,
+      "t1": 23.3,
       "kind": "dialog",
-      "role_src": "太监",
-      "role": "Thái giám",
-      "src": "*他说此国家繁荣昌盛",
-      "vi": "Hắn bảo chàng vượt máu lệ",
-      "box": [595, 260, 975, 340]
+      "role_src": "胡亥",
+      "role": "Hồ Hợi",
+      "src": "*为何有种悲伤感",
+      "vi": "Sao nghe buồn thê lương thế",
+      "box": [65, 245, 315, 320]
     },
     {
-      "t0": 19.3,
+      "t0": 15.8,
+      "t1": 19.8,
+      "kind": "dialog",
+      "role_src": "秦始皇",
+      "role": "Tần Thủy Hoàng",
+      "src": "*亥儿你是不是听错了",
+      "vi": "Hợi nhi, con có nghe nhầm không?",
+      "box": [295, 150, 705, 240]
+    },
+    {
+      "t0": 18.3,
       "t1": 22.3,
       "kind": "dialog",
-      "role_src": "太监",
-      "role": "Thái giám",
-      "src": "*人民安居乐业",
-      "vi": "Dẫu kẻ thù đánh tơi tả",
-      "box": [625, 260, 935, 340]
+      "role_src": "穿越者",
+      "role": "Người xuyên không",
+      "src": "*对了 他们都叫我阿福",
+      "vi": "Họ gọi ta là A Phúc",
+      "box": [635, 195, 955, 385]
+    },
+    {
+      "t0": 19.8,
+      "t1": 23.3,
+      "kind": "dialog",
+      "role_src": "秦始皇",
+      "role": "Tần Thủy Hoàng",
+      "src": "*朕不是吃了长生不老药吗",
+      "vi": "Trẫm uống thuốc trường sinh mà?",
+      "box": [250, 150, 745, 240]
     },
     {
       "t0": 22.3,
-      "t1": 25.3,
+      "t1": 25.8,
       "kind": "dialog",
-      "role_src": "太监",
-      "role": "Thái giám",
-      "src": "*没有外敌敢欺负",
-      "vi": "Vẫn đứng dậy đầy hy vọng",
-      "box": [610, 260, 950, 340]
+      "role_src": "穿越者",
+      "role": "Người xuyên không",
+      "src": "*后世对我可有记载",
+      "vi": "Đời sau sử có chép về ta?",
+      "box": [690, 220, 910, 370]
     },
     {
-      "t0": 25.3,
-      "t1": 29.3,
+      "t0": 23.3,
+      "t1": 26.8,
       "kind": "dialog",
-      "role_src": "太监",
-      "role": "Thái giám",
-      "src": "*真有如此令人向往之地吗",
-      "vi": "Vết sẹo thế vẫn đứng dậy?",
-      "box": [40, 215, 315, 310]
+      "role_src": "胡亥",
+      "role": "Hồ Hợi",
+      "src": "*感觉大秦要毁于我手",
+      "vi": "Chắc nhà Tần sắp toang tay ta",
+      "box": [80, 220, 315, 370]
     },
     {
-      "t0": 25.3,
-      "t1": 40.2,
-      "kind": "label",
-      "role_src": "太监",
-      "role": "Thái giám",
-      "box": [145, 700, 260, 775]
-    },
-    {
-      "t0": 25.3,
-      "t1": 28.8,
+      "t0": 23.3,
+      "t1": 26.3,
       "kind": "dialog",
-      "role_src": "皇上",
-      "role": "Hoàng Thượng",
-      "src": "*真有如此美好之地?",
-      "vi": "Kiên cường đến thế sao?",
-      "box": [300, 130, 645, 210]
+      "role_src": "秦始皇",
+      "role": "Tần Thủy Hoàng",
+      "src": "*难道....难道...",
+      "vi": "Chẳng lẽ.... chẳng lẽ...",
+      "box": [350, 150, 650, 240]
     },
     {
-      "t0": 25.3,
-      "t1": 40.2,
-      "kind": "label",
-      "role_src": "皇上",
-      "role": "Hoàng Thượng",
-      "box": [375, 500, 490, 575]
+      "t0": 25.8,
+      "t1": 30.3,
+      "kind": "dialog",
+      "role_src": "穿越者",
+      "role": "Người xuyên không",
+      "src": "*是否留名千古",
+      "vi": "Có được lưu danh thiên cổ không?",
+      "box": [645, 250, 930, 345]
     },
     {
-      "t0": 28.8,
+      "t0": 26.3,
+      "t1": 29.8,
+      "kind": "dialog",
+      "role_src": "秦始皇",
+      "role": "Tần Thủy Hoàng",
+      "src": "*阿福欺瞒于朕!",
+      "vi": "A Phúc dám lừa dối trẫm!",
+      "box": [345, 150, 655, 240]
+    },
+    {
+      "t0": 26.8,
+      "t1": 34.8,
+      "kind": "dialog",
+      "role_src": "胡亥",
+      "role": "Hồ Hợi",
+      "src": "*此曲着实怪异",
+      "vi": "Khúc nhạc này thực sự kỳ quái",
+      "box": [100, 230, 330, 390]
+    },
+    {
+      "t0": 29.8,
       "t1": 33.3,
       "kind": "dialog",
-      "role_src": "皇上",
-      "role": "Hoàng Thượng",
-      "src": "*从歌声中听出了大国之风",
-      "vi": "Nghe ra khí phách anh hùng",
-      "box": [200, 130, 735, 210]
+      "role_src": "秦始皇",
+      "role": "Tần Thủy Hoàng",
+      "src": "*不过此人唱法不错",
+      "vi": "Nhưng tên này hát nghe được đấy",
+      "box": [320, 150, 680, 245]
     },
     {
-      "t0": 33.3,
+      "t0": 30.3,
       "t1": 37.8,
       "kind": "dialog",
-      "role_src": "太监",
-      "role": "Thái giám",
-      "src": "*此生还有机会见识此国吗",
-      "vi": "Đời này có dịp gặp họ không?",
-      "box": [45, 215, 300, 310]
+      "role_src": "穿越者",
+      "role": "Người xuyên không",
+      "src": "*冤枉啊陛下",
+      "vi": "Oan uổng quá bệ hạ ơi",
+      "box": [680, 235, 930, 335]
     },
     {
       "t0": 33.3,
-      "t1": 40.2,
+      "t1": 36.3,
       "kind": "dialog",
-      "role_src": "皇上",
-      "role": "Hoàng Thượng",
-      "src": "*有机会定要交好",
-      "vi": "Có dịp nhất định kết giao",
-      "box": [295, 130, 645, 210]
+      "role_src": "秦始皇",
+      "role": "Tần Thủy Hoàng",
+      "src": "*朕喜欢",
+      "vi": "Trẫm thích!",
+      "box": [420, 150, 580, 240]
+    },
+    {
+      "t0": 34.8,
+      "t1": 40.08,
+      "kind": "dialog",
+      "role_src": "胡亥",
+      "role": "Hồ Hợi",
+      "src": "*莫非在施什么妖法",
+      "vi": "Hay là đang niệm yêu thuật?",
+      "box": [100, 245, 285, 380]
+    },
+    {
+      "t0": 36.3,
+      "t1": 39.8,
+      "kind": "dialog",
+      "role_src": "秦始皇",
+      "role": "Tần Thủy Hoàng",
+      "src": "*即刻收入阿房宫",
+      "vi": "Đưa ngay vào A Phòng Cung!",
+      "box": [335, 150, 665, 240]
+    },
+    {
+      "t0": 37.8,
+      "t1": 40.08,
+      "kind": "dialog",
+      "role_src": "穿越者",
+      "role": "Người xuyên không",
+      "src": "*我可是大大的好人",
+      "vi": "Ta thật sự là người tốt mà!",
+      "box": [640, 245, 945, 380]
+    },
+    {
+      "t0": 37.8,
+      "t1": 40.08,
+      "kind": "label",
+      "role_src": "穿越者",
+      "role": "Người xuyên không",
+      "box": [710, 610, 875, 705]
+    },
+    {
+      "t0": 39.8,
+      "t1": 40.08,
+      "kind": "dialog",
+      "role_src": "秦始皇",
+      "role": "Tần Thủy Hoàng",
+      "src": "*日后，给朕陪葬",
+      "vi": "Mai này theo trẫm bồi táng!",
+      "box": [355, 165, 645, 240]
     }
   ]
 }

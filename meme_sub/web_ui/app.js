@@ -68,6 +68,11 @@ function collectPayload() {
     size_1x1: $("size_1x1").value.trim(),
     loop_mode: $("loop_mode").value,
     lyric_style: $("lyric_style").value,
+    lyric_size: $("lyric_size").value.trim(),
+    lyric_zh_size: $("lyric_zh_size").value.trim(),
+    lyric_gap: $("lyric_gap").value.trim(),
+    lyric_dy: $("lyric_dy").value.trim(),
+    preview_lyric_only: false,
     audio_mode: $("audio_mode").value,
     audio_filter: $("audio_filter").value,
     box: $("box").value.trim(),
@@ -92,15 +97,15 @@ function buildCliString(d) {
     ["mp3", "--mp3"],
     ["out_dir", "--out-dir"],
   ];
-  const skipMp3 = d.skip_mp3 && d.mode !== "only_a";
+  const skipMp3 = (d.skip_mp3 && d.mode !== "only_a") || d.preview_lyric_only;
   for (const [k, flag] of files) {
     if (d.mode === "skip_a" && k === "ai_json") continue;
-    if (d.mode === "only_a" && (k === "loinhac" || k === "mp3")) continue;
+    if (d.mode === "only_a" && (k === "loinhac" || k === "mp3") && !d.preview_lyric_only) continue;
     if (skipMp3 && k === "mp3") continue;
     if (d[k]) args.push(flag, quoteArg(d[k]));
   }
   if (d.mode === "skip_a") args.push("--skip-a");
-  if (d.mode === "only_a") args.push("--only-a");
+  if (d.mode === "only_a" && !d.preview_lyric_only) args.push("--only-a");
   if (skipMp3) args.push("--skip-mp3");
   if (d.ratio === "1x1") {
     args.push("--ratio", "1x1");
@@ -112,11 +117,20 @@ function buildCliString(d) {
   }
   if (d.loop_mode !== "extend") args.push("--loop-mode", d.loop_mode);
   if (d.lyric_style !== "zh_vi") args.push("--lyric-style", d.lyric_style);
+  for (const [key, flag, defaultValue] of [
+    ["lyric_size", "--lyric-size", 38],
+    ["lyric_zh_size", "--lyric-zh-size", 22],
+    ["lyric_gap", "--lyric-gap", 8],
+    ["lyric_dy", "--lyric-dy", 0],
+  ]) {
+    if (d[key] !== "" && Number(d[key]) !== defaultValue) args.push(flag, d[key]);
+  }
   if (d.audio_mode !== "replace") args.push("--audio-mode", d.audio_mode);
   if (d.audio_filter && d.audio_filter !== "none") args.push("--audio-filter", d.audio_filter);
   if (d.box) args.push("--box", d.box);
   if (d.lyric_box) args.push("--lyric-box", d.lyric_box);
-  if (d.preview_only) args.push("--preview-only");
+  if (d.preview_lyric_only) args.push("--preview-lyric-only");
+  else if (d.preview_only) args.push("--preview-only");
   if (d.layout_overrides && d.mode !== "skip_a") {
     args.push("--layout-json", quoteArg(".meme_sub_files/layout_overrides.json"));
   }
@@ -668,7 +682,7 @@ async function pollStatus() {
   }
 }
 
-async function runCli() {
+async function runCli(payload = collectPayload()) {
   logCursor = 0;
   lastOutputPath = null;
   $("log-box").textContent = "";
@@ -681,7 +695,7 @@ async function runCli() {
   const res = await fetch("/api/run", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(collectPayload()),
+    body: JSON.stringify(payload),
   });
   const data = await res.json();
   if (!res.ok) {
@@ -909,6 +923,11 @@ document.querySelectorAll(".pick-btn").forEach((btn) => {
 });
 $("btn-scan").addEventListener("click", scanDir);
 $("btn-run").addEventListener("click", runCli);
+$("btn-preview-lyric").addEventListener("click", () => {
+  const payload = { ...collectPayload(), preview_only: false, preview_lyric_only: true };
+  $("cmd-preview").textContent = buildCliString(payload);
+  runCli(payload);
+});
 $("btn-stop").addEventListener("click", async () => {
   await fetch("/api/stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
   pollStatus();

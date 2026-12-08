@@ -16,7 +16,8 @@ xóa logo Bilibili tĩnh (nếu có) → xóa lời nhạc cũ → chèn bong b�
   │
   └─► [5/5] Render một lượt từng khung:
         Xóa lời khung (C) → Ghép bong bóng & nhãn (A) → Ghép lời neon wipe+fade (B) → Đệm/cắt 1:1 (D)
-          ├── Nếu --preview-only: lưu tối đa 5 ảnh PNG vào <out_dir>/preview/ rồi dừng
+          ├── Nếu --preview-lyric-only: làm sạch logo/lời cũ, bỏ bước A, lưu một PNG có lời nhạc rồi dừng
+          ├── Nếu --preview-only: lưu tối đa 5 ảnh PNG (một ảnh ưu tiên có lời nhạc) rồi dừng
           └── Mặc định: ghi <stem>_vietsub.srt (nếu chạy A) + pipe sang FFmpeg ghép âm thanh (B3) & hậu kiểm A/V
 ```
 
@@ -31,7 +32,7 @@ xóa logo Bilibili tĩnh (nếu có) → xóa lời nhạc cũ → chèn bong b�
 pip install -r requirements.txt
 ```
 
-> Font mặc định đã đóng gói sẵn trong thư mục `fonts/` (`Inter-ExtraBold.otf` tiêu đề `34px`, `Inter-Medium.otf` thoại `26px`, `Inter-Bold.otf` nhãn `24px`, `Anton-Regular.ttf` lời nhạc Việt `46px`); riêng chữ Trung lời nhạc vẫn dùng `simhei.ttf` của Windows (`C:\Windows\Fonts\`). Lời nhạc có lõi chữ sáng, viền neon hồng và viền tối ngoài để dễ đọc trên nền video. Không dùng `ARIALNB.TTF` vì thiếu dấu tiếng Việt.
+> Font mặc định đã đóng gói sẵn trong thư mục `fonts/` (`Inter-ExtraBold.otf` tiêu đề `34px`, `Inter-Medium.otf` thoại `26px`, `Inter-Bold.otf` nhãn `24px`, `Anton-Regular.ttf` lời nhạc Việt `46px`); riêng chữ Trung lời nhạc vẫn dùng `simhei.ttf` của Windows (`C:\Windows\Fonts\`). Lời nhạc có lõi chữ neon hồng, viền hồng và viền tối mảnh bên ngoài để dễ đọc trên nền video. Không dùng `ARIALNB.TTF` vì thiếu dấu tiếng Việt.
 
 ---
 
@@ -161,13 +162,19 @@ python -m meme_sub.cli --ratio 1x1 --pad blur_clean --blur medium
 # 3. Chạy trên thư mục / file chỉ định và lưu ra thư mục khác
 python -m meme_sub.cli --video input.mp4 --ai-json dich.json --loinhac song.srt --mp3 bgm.mp3 --ratio 1x1 --out-dir out
 
-# 4. Chỉ xuất ảnh xem trước 5 mốc khung (chưa nén MP4)
+# 4. Chỉ xuất 5 ảnh xem trước; một ảnh ưu tiên thời điểm lời nhạc đang hiện
 python -m meme_sub.cli --ratio 1x1 --preview-only
 
-# 5. Chỉ xóa logo/lời cũ và ghép lời nhạc (bỏ qua bong bóng thoại A)
+# 5. Tùy chỉnh và xem trước lời nhạc (cỡ chữ/khoảng cách/vị trí tính tại 720p)
+python -m meme_sub.cli --lyric-size 34 --lyric-zh-size 20 --lyric-gap 12 --lyric-dy -10 --preview-only
+
+# 6. Chỉ xuất một ảnh có lời nhạc, làm sạch logo/lời cũ và bỏ bong bóng thoại
+python -m meme_sub.cli --preview-lyric-only
+
+# 7. Chỉ xóa logo/lời cũ và ghép lời nhạc (bỏ qua bong bóng thoại A)
 python -m meme_sub.cli --skip-a --ratio 1x1
 
-# 6. Chỉ ghép bong bóng thoại A (bỏ qua E, C, lời neon B, ghép MP3 B3)
+# 8. Chỉ ghép bong bóng thoại A (bỏ qua E, C, lời neon B, ghép MP3 B3)
 python -m meme_sub.cli --only-a
 ```
 
@@ -182,6 +189,8 @@ python -m meme_sub.web
 
 Trong giao diện có sẵn:
 
+- **Xem trước lời nhạc**: trong mục Nâng cao chỉnh cỡ Việt/Trung, khoảng cách và vị trí; tích **Chỉ xuất 5 ảnh xem trước, có lời nhạc** rồi bấm Chạy. Một ảnh sẽ ưu tiên đúng thời điểm có lời để kiểm tra trước khi xuất MP4.
+- **Preview 1 ảnh lời nhạc**: bấm nút riêng trong mục Nâng cao để xem ngay một khung tại cue lời nhạc; bước này vẫn làm sạch logo/lời cũ, bỏ bong bóng thoại và không encode video.
 - **Tải video từ link** (dưới ô `--video`): dán link Bilibili (`BV…`, `b23.tv`, có `?p=` cho video nhiều phần) → tải MP4 có tiếng và tự điền vào ô video. Tải lại cùng video sẽ ghi đè file cũ (không tạo `_2`, `_3`). Nếu video cần tài khoản (chất lượng cao / video giới hạn), dán `SESSDATA` hoặc cả chuỗi cookie Bilibili vào ô cookie rồi bấm **Lưu cookie** (lưu tại `~/.meme_sub/bili_cookie.txt`); bấm **Xóa** để quay lại cookie khách.
 - **Tải MP3 từ link**: chỉ nhận link TikTok (qua tikwm), lưu `.mp3` vào `<dir>/.meme_sub_files/downloads/`.
 - **Cắt MP3**: cắt/hủy cắt file MP3 theo giây (giữ bản gốc `.bak`), nghe thử ngay trong trình duyệt; tích `--sync` để cắt đầu video cho khớp độ dài MP3.
@@ -223,12 +232,17 @@ Mặc định xuất cạnh video nguồn; riêng video tải trong `.meme_sub_f
 | `--size-1x1`                    | số nguyên (tự làm chẵn)                    | chiều rộng gốc    | Kích thước cạnh vuông `1:1` (vd `1080`)                                         |
 | `--loop-mode`                   | `extend`, `cut`                            | `extend`          | Xử lý khi lời nhạc / MP3 dài hơn video                                          |
 | `--lyric-style`                 | `zh_vi`, `vi_only`                         | `zh_vi`           | Hiện Trung + Việt hoặc chỉ Việt IN HOA                                          |
+| `--lyric-size`                  | số nguyên dương                            | `38`               | Cỡ chữ lời Việt tại 720p (tự co giãn theo độ phân giải)                         |
+| `--lyric-zh-size`               | số nguyên dương                            | `22`               | Cỡ chữ lời Trung tại 720p (tự co giãn theo độ phân giải)                        |
+| `--lyric-gap`                   | số nguyên không âm                         | `8`                | Khoảng cách giữa hai dòng tại 720p                                               |
+| `--lyric-dy`                    | số nguyên                                  | `0`                | Dời lời nhạc xuống (+) / lên (-), px tại 720p                                   |
 | `--audio-mode`                  | `replace`, `mix`                           | `replace`         | Thay hẳn âm gốc hay trộn (18% âm gốc)                                           |
 | `--audio-filter`                | `none`, `sweet`                            | `none`            | Lọc âm thanh xuất (`sweet`: êm, ngọt tự nhiên)                                  |
 | `--box`                         | `X0 Y0 X1 Y1`                              | tự dò / JSON      | Chỉ định tay vùng logo Bilibili cần xóa                                         |
 | `--lyric-box`                   | `X0 Y0 X1 Y1`                              | tự dò / JSON      | Chỉ định tay vùng lời nhạc cũ cần xóa                                           |
 | `--layout-json`                 | đường dẫn                                  | tắt               | Ghi đè tọa độ tiêu đề/bong bóng từ Web UI                                       |
-| `--preview-only`                | flag                                       | tắt               | Xuất ảnh PNG kiểm tra nhanh                                                     |
+| `--preview-only`                | flag                                       | tắt               | Xuất 5 PNG, ưu tiên một khung có lời nhạc, không encode MP4                     |
+| `--preview-lyric-only`          | flag                                       | tắt               | Làm sạch logo/lời cũ, bỏ thoại và chỉ xuất 1 PNG có lời nhạc                    |
 | `--keep-old-outputs`            | flag                                       | tắt               | Giữ các bản xuất cũ của cùng video (mặc định tự xóa, chỉ giữ bản mới nhất)      |
 
 ---

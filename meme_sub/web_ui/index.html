@@ -202,7 +202,7 @@
           </label>
           <label class="field checkbox-field">
             <input type="checkbox" id="preview_only">
-            <span>Chỉ xuất 5 ảnh xem trước (<code>--preview-only</code>)</span>
+            <span>Chỉ xuất 5 ảnh xem trước, có lời nhạc (<code>--preview-only</code>)</span>
           </label>
         </div>
 
@@ -236,7 +236,7 @@
         </label>
 
         <details class="advanced">
-          <summary>Nâng cao (<code>--size-1x1</code>, <code>--loop-mode</code>, <code>--lyric-style</code>, <code>--audio-mode</code>, <code>--box</code>)</summary>
+          <summary>Nâng cao (<code>--size-1x1</code>, <code>--loop-mode</code>, <code>--lyric-style</code>, <code>--lyric-size</code>, <code>--lyric-zh-size</code>, <code>--lyric-gap</code>, <code>--lyric-dy</code>, <code>--audio-mode</code>, <code>--box</code>)</summary>
           <div class="row-2 adv-grid">
             <label class="field">
               <span>Kích thước 1:1 (<code>--size-1x1</code>)</span>
@@ -257,6 +257,22 @@
               </select>
             </label>
             <label class="field">
+              <span>Cỡ chữ lời Việt 720p (<code>--lyric-size</code>)</span>
+              <input type="number" id="lyric_size" min="1" step="1" value="38">
+            </label>
+            <label class="field">
+              <span>Cỡ chữ lời Trung 720p (<code>--lyric-zh-size</code>)</span>
+              <input type="number" id="lyric_zh_size" min="1" step="1" value="22">
+            </label>
+            <label class="field">
+              <span>Khoảng cách hai dòng 720p (<code>--lyric-gap</code>)</span>
+              <input type="number" id="lyric_gap" min="0" step="1" value="8">
+            </label>
+            <label class="field">
+              <span>Dời lời xuống (+) / lên (-), px tại 720p (<code>--lyric-dy</code>)</span>
+              <input type="number" id="lyric_dy" step="1" value="0">
+            </label>
+            <label class="field">
               <span>Âm thanh MP3 (<code>--audio-mode</code>)</span>
               <select id="audio_mode">
                 <option value="replace" selected>replace (Thay âm gốc)</option>
@@ -264,6 +280,10 @@
               </select>
             </label>
           </div>
+          <div class="actions">
+            <button type="button" id="btn-preview-lyric" class="btn-pri">Preview 1 ảnh lời nhạc</button>
+          </div>
+          <p class="muted">Chỉ làm sạch logo/lời cũ và ghép lời nhạc tại một cue; bỏ bong bóng thoại và không render MP4.</p>
           <label class="field">
             <span>Tọa độ logo thủ công (<code>--box X0 Y0 X1 Y1</code>)</span>
             <input type="text" id="box" placeholder="Ví dụ: 12 10 180 60">

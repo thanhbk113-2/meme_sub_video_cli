@@ -52,6 +52,9 @@ _STATE: dict = {
 def build_cli_args(data: dict) -> list[str]:
     """Validate UI payload and return argument list for `python -m meme_sub.cli`."""
     args: list[str] = []
+    preview_lyric_only = bool(data.get("preview_lyric_only"))
+    if preview_lyric_only and data.get("preview_only"):
+        raise ValueError("preview_lyric_only cannot be combined with preview_only")
     work_dir = (data.get("dir") or "").strip()
     if work_dir and work_dir != ".":
         args += ["--dir", work_dir]
@@ -60,7 +63,7 @@ def build_cli_args(data: dict) -> list[str]:
     if mode not in ("full", "skip_a", "only_a"):
         raise ValueError(f"Invalid mode: {mode}")
 
-    skip_mp3 = bool(data.get("skip_mp3")) and mode != "only_a"
+    skip_mp3 = (bool(data.get("skip_mp3")) and mode != "only_a") or preview_lyric_only
 
     for key, flag in (
         ("video", "--video"),
@@ -71,7 +74,7 @@ def build_cli_args(data: dict) -> list[str]:
     ):
         if mode == "skip_a" and key == "ai_json":
             continue
-        if mode == "only_a" and key in ("loinhac", "mp3"):
+        if mode == "only_a" and key in ("loinhac", "mp3") and not preview_lyric_only:
             continue
         if skip_mp3 and key == "mp3":
             continue
@@ -81,7 +84,7 @@ def build_cli_args(data: dict) -> list[str]:
 
     if mode == "skip_a":
         args.append("--skip-a")
-    elif mode == "only_a":
+    elif mode == "only_a" and not preview_lyric_only:
         args.append("--only-a")
     if skip_mp3:
         args.append("--skip-mp3")
@@ -124,6 +127,27 @@ def build_cli_args(data: dict) -> list[str]:
         args += ["--loop-mode", loop_mode]
     if lyric_style != "zh_vi":
         args += ["--lyric-style", lyric_style]
+    for key, flag, default, minimum in (
+        ("lyric_size", "--lyric-size", 38, 1),
+        ("lyric_zh_size", "--lyric-zh-size", 22, 1),
+        ("lyric_gap", "--lyric-gap", 8, 0),
+        ("lyric_dy", "--lyric-dy", 0, None),
+    ):
+        raw = data.get(key)
+        if raw is None or str(raw).strip() == "":
+            continue
+        if isinstance(raw, bool):
+            raise ValueError(f"{flag} must be an integer")
+        if isinstance(raw, float) and not raw.is_integer():
+            raise ValueError(f"{flag} must be an integer")
+        try:
+            value = int(raw)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"{flag} must be an integer") from exc
+        if minimum is not None and value < minimum:
+            raise ValueError(f"{flag} must be >= {minimum}")
+        if value != default:
+            args += [flag, str(value)]
     if audio_mode != "replace":
         args += ["--audio-mode", audio_mode]
     if audio_filter != "none":
@@ -137,7 +161,9 @@ def build_cli_args(data: dict) -> list[str]:
                 raise ValueError(f"{flag} requires 4 integers: X0 Y0 X1 Y1")
             args += [flag, *(str(p) for p in parts)]
 
-    if data.get("preview_only"):
+    if preview_lyric_only:
+        args.append("--preview-lyric-only")
+    elif data.get("preview_only"):
         args.append("--preview-only")
     layout_json = (data.get("layout_json") or "").strip()
     if layout_json and mode != "skip_a":
@@ -413,9 +439,12 @@ def _reader_thread(proc: subprocess.Popen) -> None:
             line = raw_line.rstrip("\r\n")
             with _STATE_LOCK:
                 _STATE["lines"].append(line)
-                if line.startswith("Preview PNGs saved to "):
+                if line.startswith("Lyric preview PNG saved to "):
+                    preview_path = line[len("Lyric preview PNG saved to "):].strip()
+                    _STATE["preview_files"] = [preview_path]
+                elif line.startswith("Preview PNGs saved to "):
                     pdir = line[len("Preview PNGs saved to "):].strip()
-                    _STATE["preview_files"] = sorted(glob.glob(os.path.join(pdir, "preview_*.png")))
+                    _STATE["preview_files"] = sorted(glob.glob(os.path.join(pdir, "preview_[0-9]*.png")))
                 elif line.startswith("SRT  -> "):
                     _STATE["output_srt"] = line[len("SRT  -> "):].strip()
                 else:

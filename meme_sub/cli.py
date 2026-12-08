@@ -82,7 +82,7 @@ def resolve_inputs(args, exit_on_error: bool = True) -> dict:
         loinhac, mp3 = None, None
     else:
         loinhac = args.loinhac or (os.path.join(d, "loinhac.srt") if os.path.isfile(os.path.join(d, "loinhac.srt")) else None)
-        mp3 = None if getattr(args, "skip_mp3", False) else (
+        mp3 = None if (getattr(args, "skip_mp3", False) or getattr(args, "preview_lyric_only", False)) else (
             args.mp3 or (os.path.join(d, "nhac.mp3") if os.path.isfile(os.path.join(d, "nhac.mp3")) else None)
         )
     return {"dir": d, "video": video, "ai_json": ai_json, "loinhac": loinhac, "mp3": mp3}
@@ -509,6 +509,22 @@ def _render_frame(ctx: dict, out_i: int) -> tuple[np.ndarray, int, bool]:
     return out_fr, pink, used_c2
 
 
+def _preview_sample_frames(n_frames: int, fps: float, lyrics: list[tuple[float, float, str, str]]) -> list[int]:
+    samples = [1, n_frames // 4, n_frames // 2, (3 * n_frames) // 4, n_frames]
+    samples = [max(1, min(n_frames, frame)) for frame in samples]
+    if lyrics:
+        samples[2] = _preview_lyric_frame(n_frames, fps, lyrics)
+    return sorted(set(samples))
+
+
+def _preview_lyric_frame(n_frames: int, fps: float, lyrics: list[tuple[float, float, str, str]]) -> int:
+    if n_frames < 1 or fps <= 0 or not lyrics:
+        raise ValueError("A lyric preview needs video frames, a positive frame rate, and at least one lyric cue.")
+    target_t = n_frames / (2 * fps)
+    t0, t1, _, _ = min(lyrics, key=lambda cue: abs((cue[0] + cue[1]) / 2.0 - target_t))
+    return max(1, min(n_frames, int(((t0 + t1) / 2.0) * fps) + 1))
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Meme Video Vietsub CLI (E -> C -> A -> B -> B3 -> D)")
     ap.add_argument("--dir", default=".", help="Workspace directory containing videodich.mp4, dich.json, etc.")
@@ -527,6 +543,10 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--size-1x1", type=int, default=None, help="Target 1:1 width/height (default: source width).")
     ap.add_argument("--loop-mode", choices=["extend", "cut"], default="extend")
     ap.add_argument("--lyric-style", choices=["zh_vi", "vi_only"], default="zh_vi")
+    ap.add_argument("--lyric-size", type=int, default=38, help="Vietnamese lyric font size at 720p.")
+    ap.add_argument("--lyric-zh-size", type=int, default=22, help="Chinese lyric font size at 720p.")
+    ap.add_argument("--lyric-gap", type=int, default=8, help="Gap between lyric lines at 720p.")
+    ap.add_argument("--lyric-dy", type=int, default=0, help="Move lyrics down (+) / up (-), in pixels at 720p.")
     ap.add_argument("--audio-mode", choices=["replace", "mix"], default="replace")
     ap.add_argument("--audio-filter", choices=list(AUDIO_FILTERS), default="none", help="Exported audio tone filter (e.g. sweet).")
     ap.add_argument("--box", nargs=4, type=int, default=None, metavar=("X0", "Y0", "X1", "Y1"), help="Manual logo box for Step E.")
@@ -534,13 +554,29 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--layout-json", default=None, help="JSON file overriding auto-laid-out title/bubble boxes.")
     ap.add_argument("--strict-layout", action="store_true", help="Abort on bubble core overlap instead of warning.")
     ap.add_argument("--preview-only", action="store_true", help="Save sample preview PNGs instead of encoding MP4.")
+    ap.add_argument(
+        "--preview-lyric-only", action="store_true",
+        help="Save one cleaned lyric-frame PNG; skip dialogue overlays and MP4 encoding.",
+    )
     ap.add_argument("--export-grid", action="store_true", help="Export storyboard PNGs with 0..1000 coordinate rulers for AI reading.")
     ap.add_argument("--grid-step", type=float, default=0.5, help="Seconds between frames in --export-grid (default: 0.5).")
     ap.add_argument("--sync", action="store_true", help="Trim the video head so its length matches the MP3 (extend when shorter).")
     ap.add_argument("--keep-old-outputs", action="store_true", help="Keep earlier output variants for the same video instead of replacing them.")
     args = ap.parse_args(argv)
+    if args.lyric_size <= 0:
+        ap.error("--lyric-size must be greater than zero.")
+    if args.lyric_zh_size <= 0:
+        ap.error("--lyric-zh-size must be greater than zero.")
+    if args.lyric_gap < 0:
+        ap.error("--lyric-gap cannot be negative.")
+    if args.preview_lyric_only and args.preview_only:
+        ap.error("--preview-lyric-only cannot be combined with --preview-only.")
+    if args.preview_lyric_only and args.only_a:
+        ap.error("--preview-lyric-only cannot be combined with --only-a.")
 
     inp = resolve_inputs(args)
+    if args.preview_lyric_only and not inp["loinhac"]:
+        ap.error("--preview-lyric-only requires a loinhac.srt file with lyric cues.")
     if args.export_grid:
         from .managed_files import MANAGED_DIR
 
@@ -571,6 +607,11 @@ def main(argv: list[str] | None = None) -> None:
         if mp3_dur > 0 and meta["duration"] > mp3_dur + (1.0 / fps):
             trim_sec = meta["duration"] - mp3_dur
             print(f"[sync] Video {meta['duration']:.2f}s > MP3 {mp3_dur:.2f}s -> cắt {trim_sec:.2f}s đầu", flush=True)
+    lyrics = parse_lyric_srt(inp["loinhac"]) if inp["loinhac"] else []
+    if trim_sec > 0 and lyrics:
+        lyrics = shift_cues(lyrics, trim_sec)
+    if args.preview_lyric_only and not lyrics:
+        ap.error("--preview-lyric-only requires at least one valid lyric cue.")
 
     work = tempfile.mkdtemp(prefix="meme_sub_")
     try:
@@ -649,16 +690,13 @@ def main(argv: list[str] | None = None) -> None:
                             pass
 
         # Lyrics & schedule (Step B / B3)
-        lyrics = parse_lyric_srt(inp["loinhac"]) if inp["loinhac"] else []
-        if trim_sec > 0 and lyrics:
-            lyrics = shift_cues(lyrics, trim_sec)
         do_b = bool(lyrics)
         do_b3 = bool(inp["mp3"])
         schedule, target_dur, _ = compute_schedule(n_frames, fps, scenes, capcut, lyrics, inp["mp3"], args.loop_mode)
         extended = len(schedule) > n_frames
 
         # Step A: Dialogue bubbles & layout
-        do_a = not args.skip_a
+        do_a = not args.skip_a and not args.preview_lyric_only
         seg_layouts, title_info, overlay_cache = [], None, {}
         frame_to_seg = {}
         moving_layers: dict[int, list[tuple[dict, dict[int, tuple[int, int]]]]] = {}
@@ -721,10 +759,12 @@ def main(argv: list[str] | None = None) -> None:
 
         lyric_sprites = []
         if do_b:
-            f_zh = ImageFont.truetype(FONT_LYRIC_ZH, max(12, int(round(22 * s_scale))))
-            f_vi = ImageFont.truetype(FONT_LYRIC_VI, max(14, int(round(46 * s_scale))))
+            f_zh = ImageFont.truetype(FONT_LYRIC_ZH, max(1, int(round(args.lyric_zh_size * s_scale))))
+            f_vi = ImageFont.truetype(FONT_LYRIC_VI, max(1, int(round(args.lyric_size * s_scale))))
             lyric_sprites = [
-                (t0, t1, *build_lyric_sprite(W, zh, vi.upper(), f_zh, f_vi, args.lyric_style, s_scale))
+                (t0, t1, *build_lyric_sprite(
+                    W, zh, vi.upper(), f_zh, f_vi, args.lyric_style, s_scale, lyric_gap=args.lyric_gap,
+                ))
                 for t0, t1, zh, vi in lyrics
             ]
 
@@ -735,7 +775,10 @@ def main(argv: list[str] | None = None) -> None:
             inp, do_e, has_old_pink, do_a, do_b, do_b3, args.ratio, args.out_dir, args.audio_filter
         )
 
-        lyric_y = max(int(round(74 * s_scale)), (title_info[0][3] + int(round(3 * s_scale))) if (do_a and title_info and title_info[1]) else 0)
+        lyric_y = max(
+            int(round(74 * s_scale)),
+            (title_info[0][3] + int(round(3 * s_scale))) if (do_a and title_info and title_info[1]) else 0,
+        ) + int(round(args.lyric_dy * s_scale))
         overlay_layers = {}
         for idx, img in overlay_cache.items():
             layer = rgba_to_layer(img)
@@ -761,10 +804,23 @@ def main(argv: list[str] | None = None) -> None:
             "pad": args.pad, "blur": args.blur, "target_1x1": target_1x1,
         }
 
+        if args.preview_lyric_only:
+            pdir = os.path.join(os.path.dirname(out_mp4), "preview")
+            os.makedirs(pdir, exist_ok=True)
+            frame_idx = _preview_lyric_frame(len(schedule), fps, lyrics)
+            frame, _, _ = _render_frame(ctx, frame_idx)
+            preview_path = os.path.join(pdir, "preview_lyric.png")
+            ok, buf = cv2.imencode(".png", frame)
+            if not ok:
+                raise RuntimeError("Failed to encode lyric preview frame")
+            buf.tofile(preview_path)
+            print(f"Lyric preview PNG saved to {preview_path}", flush=True)
+            return
+
         if args.preview_only:
             pdir = os.path.join(os.path.dirname(out_mp4), "preview")
             os.makedirs(pdir, exist_ok=True)
-            samples = sorted(set([1, len(schedule) // 4, len(schedule) // 2, (3 * len(schedule)) // 4, len(schedule)]))
+            samples = _preview_sample_frames(len(schedule), fps, lyrics)
             for k in samples:
                 fr, _, _ = _render_frame(ctx, k)
                 ok, buf = cv2.imencode(".png", fr)

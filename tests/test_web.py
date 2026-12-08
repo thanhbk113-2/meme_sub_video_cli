@@ -10,6 +10,9 @@ from meme_sub.web import build_cli_args, create_server, scan_workspace
 def test_build_cli_args_all_six_presets():
     assert build_cli_args({"mode": "full", "ratio": "keep"}) == []
     assert build_cli_args({
+        "lyric_size": "38", "lyric_zh_size": "22", "lyric_gap": "8", "lyric_dy": "0",
+    }) == []
+    assert build_cli_args({
         "mode": "full", "ratio": "1x1", "pad": "blur_clean", "blur": "medium", "explicit_pad_blur": True,
     }) == ["--ratio", "1x1", "--pad", "blur_clean", "--blur", "medium"]
     assert build_cli_args({
@@ -17,6 +20,16 @@ def test_build_cli_args_all_six_presets():
         "video": "input.mp4", "ai_json": "dich.json", "loinhac": "song.srt", "mp3": "bgm.mp3", "out_dir": "out",
     }) == ["--video", "input.mp4", "--ai-json", "dich.json", "--loinhac", "song.srt", "--mp3", "bgm.mp3", "--out-dir", "out", "--ratio", "1x1"]
     assert build_cli_args({"mode": "full", "ratio": "1x1", "preview_only": True}) == ["--ratio", "1x1", "--preview-only"]
+    assert build_cli_args({
+        "mode": "full", "preview_only": True,
+        "lyric_size": "34", "lyric_zh_size": "20", "lyric_gap": "12", "lyric_dy": "-10",
+    }) == [
+        "--lyric-size", "34", "--lyric-zh-size", "20", "--lyric-gap", "12", "--lyric-dy", "-10",
+        "--preview-only",
+    ]
+    assert build_cli_args({
+        "mode": "only_a", "loinhac": "song.srt", "mp3": "ignored.mp3", "preview_lyric_only": True,
+    }) == ["--loinhac", "song.srt", "--skip-mp3", "--preview-lyric-only"]
     assert build_cli_args({"mode": "skip_a", "ratio": "1x1", "ai_json": "ignored.json"}) == ["--skip-a", "--ratio", "1x1"]
     assert build_cli_args({"mode": "only_a", "ratio": "keep", "loinhac": "x.srt", "mp3": "y.mp3", "skip_mp3": True}) == ["--only-a"]
     assert build_cli_args({"mode": "full", "ratio": "keep", "mp3": "y.mp3", "skip_mp3": True}) == ["--skip-mp3"]
@@ -36,6 +49,16 @@ def test_build_cli_args_validation():
     assert build_cli_args({"audio_filter": "sweet"}) == ["--audio-filter", "sweet"]
     with pytest.raises(ValueError):
         build_cli_args({"audio_filter": "robot"})
+    with pytest.raises(ValueError):
+        build_cli_args({"lyric_size": "0"})
+    with pytest.raises(ValueError):
+        build_cli_args({"lyric_gap": "-1"})
+    with pytest.raises(ValueError):
+        build_cli_args({"lyric_dy": "1.5"})
+    with pytest.raises(ValueError):
+        build_cli_args({"preview_only": True, "preview_lyric_only": True})
+    with pytest.raises(ValueError):
+        build_cli_args({"lyric_size": 34.5})
 
 
 def test_build_cli_args_sync_flag():

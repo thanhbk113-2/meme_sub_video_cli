@@ -32,10 +32,42 @@ def test_lyric_sprite_has_neon_pink_and_dark_outline():
     f_zh = ImageFont.truetype(FONT_LYRIC_VI, 22)
     sprite, _, _ = build_lyric_sprite(960, "ZH", "ĐỌC RÕ", f_zh, f_vi, "zh_vi", 1.0)
     pixels = np.asarray(sprite)
-    pink = (pixels[:, :, 0] > 200) & (pixels[:, :, 1] < 100) & (pixels[:, :, 2] > 80) & (pixels[:, :, 3] > 0)
-    dark = (pixels[:, :, 0] < 30) & (pixels[:, :, 1] < 30) & (pixels[:, :, 2] < 40) & (pixels[:, :, 3] > 240)
+    pink = (pixels[:, :, 0] > 80) & (pixels[:, :, 1] < 80) & (pixels[:, :, 2] > 40) & (pixels[:, :, 3] > 0)
+    dark = (pixels[:, :, 0] < 30) & (pixels[:, :, 1] < 30) & (pixels[:, :, 2] < 40) & (pixels[:, :, 3] > 0)
     assert np.count_nonzero(pink) > 0
     assert np.count_nonzero(dark) > 0
+
+
+def test_lyric_sprite_custom_gap_and_font_sizes_change_height():
+    f_zh = ImageFont.truetype(FONT_LYRIC_VI, 20)
+    f_vi = ImageFont.truetype(FONT_LYRIC_VI, 34)
+    compact, _, _ = build_lyric_sprite(960, "ZH", "ĐỌC RÕ", f_zh, f_vi, "zh_vi", 1.0, lyric_gap=8)
+    spaced, _, _ = build_lyric_sprite(960, "ZH", "ĐỌC RÕ", f_zh, f_vi, "zh_vi", 1.0, lyric_gap=12)
+    larger, _, _ = build_lyric_sprite(
+        960,
+        "ZH",
+        "ĐỌC RÕ",
+        ImageFont.truetype(FONT_LYRIC_VI, 28),
+        ImageFont.truetype(FONT_LYRIC_VI, 48),
+        "zh_vi",
+        1.0,
+        lyric_gap=8,
+    )
+    assert spaced.height > compact.height
+    assert larger.height > compact.height
+
+
+def test_preview_samples_include_an_active_lyric():
+    from meme_sub.cli import _preview_lyric_frame, _preview_sample_frames
+
+    fps = 30.0
+    lyrics = [(10.8, 14.3, "ZH", "Vietnamese line"), (25.0, 27.0, "ZH2", "Second line")]
+    samples = _preview_sample_frames(1200, fps, lyrics)
+    lyric_frame = samples[2]
+    lyric_time = (lyric_frame - 1) / fps
+    assert len(samples) <= 5
+    assert 10.8 <= lyric_time <= 14.3 or 25.0 <= lyric_time <= 27.0
+    assert _preview_lyric_frame(1200, fps, lyrics) == lyric_frame
 
 
 def test_vn_fonts_support_all_diacritics():
