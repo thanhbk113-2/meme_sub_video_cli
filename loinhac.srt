@@ -1,44 +1,54 @@
 1
-00:00:00,200 --> 00:00:02,000
-I'll tell you
-Tôi sẽ kể bạn nghe
+00:00:00,250 --> 00:00:02,150
+不小心惹了上帝
+Vô tình chọc giận Thượng đế
+
 2
-00:00:02,000 --> 00:00:06,200
-the story of a warrior
-câu chuyện về một chiến binh
+00:00:02,200 --> 00:00:04,200
+他钻进我的身体
+Ngài chui vào cơ thể tôi
+
 3
-00:00:06,200 --> 00:00:10,300
-Who fought the fight of love
-Người đã chiến đấu vì tình yêu
+00:00:04,250 --> 00:00:06,050
+想用力的惩罚我
+Muốn ra sức trừng phạt tôi
+
 4
-00:00:10,300 --> 00:00:13,200
-With every wound he wore
-Mang trên mình bao vết thương
+00:00:06,100 --> 00:00:08,800
+发现我的一生颠沛流离
+Lại phát hiện cả đời tôi long đong lận đận
+
 5
-00:00:13,200 --> 00:00:15,000
-He raised his sword
-Anh vung cao thanh kiếm
+00:00:08,850 --> 00:00:10,900
+他翻着烂的回忆
+Ngài lật giở những ký ức tồi tệ
+
 6
-00:00:15,000 --> 00:00:19,600
-and marched through tears and blood
-và tiến bước qua máu và nước mắt
+00:00:10,950 --> 00:00:13,200
+连上帝都落下泪滴
+Đến cả Thượng đế cũng rơi lệ
+
 7
-00:00:19,600 --> 00:00:22,200
-And though his foes left him broken
-Và dẫu quân thù khiến anh vụn vỡ
+00:00:13,250 --> 00:00:15,300
+托关系入我梦里
+Nhờ quan hệ đi vào giấc mơ tôi
+
 8
-00:00:22,200 --> 00:00:26,000
-He arose with a hope inside his heart
-Anh vẫn đứng dậy với niềm hy vọng trong tim
+00:00:15,350 --> 00:00:18,200
+告诉我连他都无能为力
+Nói với tôi rằng đến cả Ngài cũng lực bất tòng tâm
+
 9
-00:00:26,000 --> 00:00:28,500
-Right through the scars
-Vượt qua những vết sẹo
+00:00:19,800 --> 00:00:23,000
+感叹活到现在算是个奇迹
+Cảm thán rằng sống được đến giờ đúng là một kỳ tích
+
 10
-00:00:28,500 --> 00:00:34,000
-Now they tell the story of a warrior
-Giờ đây người ta kể lại câu chuyện về một chiến binh
+00:00:24,800 --> 00:00:26,250
+我告诉上帝
+Tôi nói với Thượng đế
+
 11
-00:00:34,000 --> 00:00:39,200
-Who fought the fight, who fought the fight of love
-Người đã chiến đấu, đã chiến đấu vì tình yêu
+00:00:26,300 --> 00:00:31,200
+我只是死在了讨厌的生活里
+Tôi chỉ là đã chết trong cuộc sống đáng ghét này

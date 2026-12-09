@@ -108,6 +108,12 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .preview-item { background: #0b1220; border: 1px solid var(--border); border-radius: 6px; padding: 6px; text-align: center; }
 .preview-item img { width: 100%; height: auto; border-radius: 4px; display: block; cursor: pointer; }
 .preview-item span { display: block; margin-top: 4px; font-size: 0.78rem; color: var(--muted); }
+.lyric-preview-result { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.lyric-preview-result img {
+  display: block; max-width: 100%; max-height: 420px; width: auto; height: auto;
+  margin: 8px auto 0; border: 1px solid var(--border); border-radius: 6px;
+  background: #0b1220; cursor: pointer;
+}
 
 video { width: 100%; max-height: 480px; background: #000; border-radius: 8px; margin-top: 6px; }
 .meta-line { margin-bottom: 6px; word-break: break-all; }

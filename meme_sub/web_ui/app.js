@@ -612,15 +612,41 @@ function setBadge(state, text) {
 }
 
 function renderResults(data) {
+  const lyricPreviewFiles = (data.preview_files || []).filter(
+    (fp) => fp.split(/[\\/]/).pop().toLowerCase() === "preview_lyric.png",
+  );
+  const lyricPreviewWrap = $("lyric-preview-result");
+  const lyricPreviewStatus = $("lyric-preview-status");
+  const lyricPreviewImage = $("lyric-preview-image");
+  if (lyricPreviewFiles.length) {
+    const fp = lyricPreviewFiles[0];
+    const url = `/api/file?path=${encodeURIComponent(fp)}&t=${Date.now()}`;
+    lyricPreviewWrap.classList.remove("hidden");
+    lyricPreviewWrap.dataset.pending = "false";
+    lyricPreviewStatus.classList.add("hidden");
+    if (lyricPreviewImage.dataset.path !== fp) {
+      lyricPreviewImage.dataset.path = fp;
+      lyricPreviewImage.src = url;
+      lyricPreviewImage.onclick = () => window.open(url, "_blank");
+    }
+    lyricPreviewImage.classList.remove("hidden");
+    lastOutputPath = fp;
+  } else if (lyricPreviewWrap.dataset.pending !== "true") {
+    lyricPreviewWrap.classList.add("hidden");
+  }
+
+  const galleryFiles = (data.preview_files || []).filter(
+    (fp) => fp.split(/[\\/]/).pop().toLowerCase() !== "preview_lyric.png",
+  );
   const pWrap = $("preview-wrap");
   const pGrid = $("preview-grid");
-  if (data.preview_files && data.preview_files.length) {
+  if (galleryFiles.length) {
     pWrap.classList.remove("hidden");
-    const sig = data.preview_files.join("|");
+    const sig = galleryFiles.join("|");
     if (pGrid.dataset.sig !== sig) {
       pGrid.dataset.sig = sig;
       pGrid.innerHTML = "";
-      for (const fp of data.preview_files) {
+      for (const fp of galleryFiles) {
         const url = `/api/file?path=${encodeURIComponent(fp)}&t=${Date.now()}`;
         const name = fp.split(/[\\/]/).pop();
         const div = document.createElement("div");
@@ -629,7 +655,7 @@ function renderResults(data) {
         div.querySelector("img").onclick = () => window.open(url, "_blank");
         pGrid.appendChild(div);
       }
-      lastOutputPath = data.preview_files[0];
+      lastOutputPath = galleryFiles[0];
     }
   } else {
     pWrap.classList.add("hidden");
@@ -679,6 +705,13 @@ async function pollStatus() {
     if (data.exit_code === 0) setBadge("done", "Hoàn tất");
     else if (data.exit_code !== null) setBadge("err", `Lỗi (code ${data.exit_code})`);
     else setBadge("idle", "Sẵn sàng");
+    const lyricPreviewWrap = $("lyric-preview-result");
+    if (lyricPreviewWrap.dataset.pending === "true") {
+      lyricPreviewWrap.dataset.pending = "false";
+      $("lyric-preview-status").textContent = data.exit_code === 0
+        ? "Hoàn tất nhưng không nhận được ảnh preview."
+        : "Không tạo được ảnh preview; xem log bên dưới để biết chi tiết.";
+    }
   }
 }
 
@@ -691,6 +724,15 @@ async function runCli(payload = collectPayload()) {
   $("preview-wrap").classList.add("hidden");
   $("video-wrap").classList.add("hidden");
   $("btn-open-dir").classList.add("hidden");
+  const lyricPreviewWrap = $("lyric-preview-result");
+  const lyricPreviewStatus = $("lyric-preview-status");
+  const lyricPreviewImage = $("lyric-preview-image");
+  lyricPreviewWrap.dataset.pending = payload.preview_lyric_only ? "true" : "false";
+  lyricPreviewImage.dataset.path = "";
+  lyricPreviewImage.classList.add("hidden");
+  lyricPreviewStatus.classList.toggle("hidden", !payload.preview_lyric_only);
+  lyricPreviewStatus.textContent = payload.preview_lyric_only ? "Đang tạo ảnh preview lời nhạc..." : "";
+  lyricPreviewWrap.classList.toggle("hidden", !payload.preview_lyric_only);
 
   const res = await fetch("/api/run", {
     method: "POST",
@@ -701,6 +743,10 @@ async function runCli(payload = collectPayload()) {
   if (!res.ok) {
     $("log-box").textContent = `Lỗi: ${data.error || "Không thể chạy CLI"}`;
     setBadge("err", "Lỗi");
+    if (payload.preview_lyric_only) {
+      lyricPreviewWrap.dataset.pending = "false";
+      lyricPreviewStatus.textContent = data.error || "Không thể chạy CLI.";
+    }
     return;
   }
   setBadge("running", `Đang chạy (PID ${data.pid})`);
