@@ -1,43 +1,39 @@
 1
-00:00:00,000 --> 00:00:03,350
-Ngày chia tay trời buồn cũng đổ mưa
+00:00:00,100 --> 00:00:03,200
+Chỉ còn tai ương thâu đêm
 
 2
-00:00:03,350 --> 00:00:06,700
-Nỗi đau thêm lớn khi biết anh dối lừa
+00:00:03,300 --> 00:00:06,200
+Không còn tương lai đâu em
 
 3
-00:00:06,700 --> 00:00:10,200
-Yêu anh thật nhiều em cũng chỉ là người đứng che ô
+00:00:06,300 --> 00:00:10,000
+Em ơi dừng lại khi nắng đã phai
 
 4
-00:00:10,200 --> 00:00:13,200
-Một đoạn đường ngắn khi mưa anh cần
+00:00:10,100 --> 00:00:13,450
+Dừng lại khi em bước sai
 
 5
-00:00:13,400 --> 00:00:16,800
-Xin mưa ngừng rơi cho vơi nỗi buồn
+00:00:13,550 --> 00:00:16,900
+Dừng lại khi chẳng có ai
 
 6
-00:00:16,850 --> 00:00:20,200
-Em chẳng muốn khóc nhưng lệ cứ tuôn
+00:00:17,000 --> 00:00:20,400
+Biết em vẫn đang tồn tại
 
 7
-00:00:20,250 --> 00:00:23,650
-Em có bàn tay để nắm tất cả
+00:00:20,500 --> 00:00:24,000
+Em ơi đừng làm lệ vương khóe mi
 
 8
-00:00:23,700 --> 00:00:27,050
-Nhưng không thể nắm được bàn tay anh
+00:00:24,100 --> 00:00:27,300
+Đừng làm thân xác úa si
 
 9
-00:00:27,100 --> 00:00:30,450
-Giấc mơ hôm qua giờ đã khép lại
+00:00:27,400 --> 00:00:30,300
+Tình tàn xin cất bước đi
 
 10
-00:00:30,500 --> 00:00:33,850
-Ta chung đường đi không chung lối về
-
-11
-00:00:33,900 --> 00:00:36,200
-Từ hai người dưng cho nhau
+00:00:30,400 --> 00:00:32,900
+Chớ lưu luyến thêm làm gì

@@ -1,99 +1,159 @@
 1
-00:00:00,000 --> 00:00:36,133
-Khi oan gia hát nhạc cổ trang, bạn bật nhạc suy
+00:00:00,000 --> 00:00:33,133
+Khi bạn đi thi hát nhạc remix cực suy
 
 2
-00:00:00,000 --> 00:00:01,233
-[Oan gia] Rốt cuộc đây là bài gì thế
+00:00:00,000 --> 00:00:00,333
+[Nếu Có Thể]
 
 3
-00:00:00,000 --> 00:00:01,233
-[Mọt truyện] Dù sao tôi vẫn vote một phiếu cho bài này
+00:00:00,000 --> 00:00:00,333
+[Mưa Yêu]
 
 4
-00:00:01,233 --> 00:00:04,233
-[Chủ nhiệm] Lại còn bật bài "trời buồn cũng đổ mưa" nữa chứ
+00:00:00,000 --> 00:00:00,333
+[Nhảy Lầu]
 
 5
-00:00:01,233 --> 00:00:04,233
-[Hiệu trưởng] Học sinh trường mình đúng là ngọa hổ tàng long
+00:00:00,000 --> 00:00:00,333
+[Trong Sương]
 
 6
-00:00:04,233 --> 00:00:07,233
-[Chủ nhiệm] Sao lại hát "biết anh dối lừa" sầu thế này?
+00:00:00,333 --> 00:00:03,333
+[Nếu Có Thể] Quán quân chắc chắn thuộc về tôi rồi!
 
 7
-00:00:04,233 --> 00:00:07,233
-[Hiệu trưởng] Lời bài hát này hình như hơi suy quá rồi thì phải?
+00:00:00,333 --> 00:00:03,333
+[Mưa Yêu]
 
 8
-00:00:07,233 --> 00:00:10,233
-[Bạn]
+00:00:00,333 --> 00:00:03,333
+[Nhảy Lầu] Nhạc tôi mới là chân ái nhé!
 
 9
-00:00:07,233 --> 00:00:10,233
-[GV âm nhạc] Mấy đứa mau học theo tiểu Me đi kìa
+00:00:00,333 --> 00:00:03,333
+[Trong Sương]
 
 10
-00:00:10,233 --> 00:00:13,233
-[Bạn]
+00:00:03,333 --> 00:00:06,333
+[Nếu Có Thể]
 
 11
-00:00:10,233 --> 00:00:13,233
-[GV âm nhạc] Khoan, câu "đoạn đường ngắn khi mưa anh cần" phát lên được hả?
+00:00:03,333 --> 00:00:06,333
+[Mưa Yêu] Câu vừa rồi nghe áp lực ngang!
 
 12
-00:00:13,233 --> 00:00:16,233
-[Fan đẩy thuyền] Chị em chơi bài "xin mưa ngừng rơi" gan to thật đấy
+00:00:03,333 --> 00:00:06,333
+[Nhảy Lầu]
 
 13
-00:00:16,233 --> 00:00:19,233
-[Fan đẩy thuyền] Khúc "lệ cứ tuôn" nghe xót không chịu nổi!
+00:00:03,333 --> 00:00:06,333
+[Trong Sương] Bài suy thế này tôi còn cửa không?
 
 14
-00:00:19,233 --> 00:00:22,233
-[Oan gia] Hát câu "bàn tay để nắm tất cả" thế này liều quá rồi
+00:00:06,333 --> 00:00:09,333
+[Bạn]
 
 15
-00:00:19,233 --> 00:00:22,233
-[Mọt truyện] Không ngờ giữa lớp lại được nghe nhạc suy thế này
+00:00:06,333 --> 00:00:09,333
+[Giám khảo 1] Thí sinh này hát cuốn vậy sao?
 
 16
-00:00:22,233 --> 00:00:25,233
-[Oan gia] Tôi xin cam bái hạ phong rồi đấy
+00:00:06,333 --> 00:00:09,333
+[Giám khảo 2] Mới câu mở đầu đã nổi da gà!
 
 17
-00:00:22,233 --> 00:00:25,233
-[Mọt truyện] Nghe tới câu "không thể nắm được bàn tay anh" mà nghẹn lời luôn
+00:00:09,333 --> 00:00:12,333
+[Bạn]
 
 18
-00:00:25,233 --> 00:00:28,233
-[Chủ nhiệm] Vẫn còn hát tiếp câu "giấc mơ hôm qua giờ đã khép lại" cơ à
+00:00:09,333 --> 00:00:12,333
+[Giám khảo 1] Nghe câu nắng phai mà nhớ người cũ...
 
 19
-00:00:25,233 --> 00:00:28,233
-[Hiệu trưởng] Lời bài hát này nghe có đứng đắn không đấy?
+00:00:09,333 --> 00:00:12,333
+[Giám khảo 2] Ủa sao tự nhiên lại suy ngang vậy?
 
 20
-00:00:28,233 --> 00:00:31,233
-[Chủ nhiệm] Hiệu trưởng nghe em giải thích đã
+00:00:12,333 --> 00:00:15,333
+[Bạn]
 
 21
-00:00:28,233 --> 00:00:31,233
-[Hiệu trưởng] Bảo em ấy hết tiết lên phòng hiệu trưởng gặp tôi
+00:00:12,333 --> 00:00:15,333
+[Giám khảo 1] Tôi muốn khóc quá ông ơi...
 
 22
-00:00:31,233 --> 00:00:33,033
-[Bạn]
+00:00:12,333 --> 00:00:15,333
+[Giám khảo 2] Nhạc bước sai mà thấm dữ vậy trời?
 
 23
-00:00:31,233 --> 00:00:33,033
-[GV âm nhạc] Đừng hát nữa mà em ơi!
-
-24
-00:00:33,033 --> 00:00:36,133
+00:00:15,333 --> 00:00:18,333
 [Bạn]
 
+24
+00:00:15,333 --> 00:00:18,333
+[Giám khảo 1] Ông không hiểu đâu, thanh xuân tôi đấy!
+
 25
-00:00:33,033 --> 00:00:36,133
-[GV âm nhạc] Chứng chỉ sư phạm của tôi bay màu mất thôi!
+00:00:15,333 --> 00:00:18,333
+[Giám khảo 2] Thế chẳng lẽ không phải thanh xuân tôi à?
+
+26
+00:00:18,333 --> 00:00:21,333
+[Bạn]
+
+27
+00:00:18,333 --> 00:00:21,333
+[Giám khảo 1] Chuyện tình cảm tôi chịu thua rồi...
+
+28
+00:00:18,333 --> 00:00:21,333
+[Giám khảo 2] Này đừng quên mình đang chấm thi đấy!
+
+29
+00:00:21,333 --> 00:00:24,333
+[Bạn]
+
+30
+00:00:21,333 --> 00:00:24,333
+[Giám khảo 1] Giọng hát đúng là đỉnh cao thật!
+
+31
+00:00:21,333 --> 00:00:24,333
+[Giám khảo 2] Mấy thí sinh còn lại dẹp luôn đi!
+
+32
+00:00:24,333 --> 00:00:27,333
+[Bạn]
+
+33
+00:00:24,333 --> 00:00:27,333
+[Giám khảo 1] Khỏi cần chấm giải nhất nữa đâu!
+
+34
+00:00:24,333 --> 00:00:27,333
+[Giám khảo 2] Vì quán quân đang đứng trên sân khấu!
+
+35
+00:00:27,333 --> 00:00:30,333
+[Bạn]
+
+36
+00:00:27,333 --> 00:00:30,333
+[Giám khảo 1] Nghe câu tình tàn là trao cúp luôn!
+
+37
+00:00:27,333 --> 00:00:30,333
+[Giám khảo 2] Ủa nãy ông còn khóc sướt mướt mà?
+
+38
+00:00:30,333 --> 00:00:33,133
+[Bạn]
+
+39
+00:00:30,333 --> 00:00:33,133
+[Giám khảo 1] Đây mới đúng là âm nhạc đích thực!
+
+40
+00:00:30,333 --> 00:00:33,133
+[Giám khảo 2] Quá cháy, đúng chuẩn tiên nhạc luôn!
