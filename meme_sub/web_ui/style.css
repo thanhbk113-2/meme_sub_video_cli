@@ -50,16 +50,18 @@ code {
 .preset-btn strong { font-size: 0.88rem; }
 .preset-btn span { font-size: 0.78rem; color: var(--muted); }
 
-.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-@media (max-width: 840px) { .grid-2 { grid-template-columns: 1fr; } }
+.grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+@media (max-width: 840px) { .grid-2 { grid-template-columns: minmax(0, 1fr); } }
+.card, .field { min-width: 0; }
 
 .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; font-size: 0.88rem; }
 .field.dimmed { opacity: 0.45; }
 .field-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .inline-check { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-size: 0.83rem; color: var(--muted); }
-.row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.input-row { display: flex; gap: 6px; }
+.row-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.input-row { display: flex; gap: 6px; flex-wrap: wrap; }
 .input-row input { flex: 1; min-width: 0; }
+.field > input, .field > select { min-width: 0; max-width: 100%; }
 .file-select { max-width: 145px; }
 
 input[type="text"], input[type="number"], select {
@@ -86,9 +88,14 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .cmd-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .cmd-bar code { flex: 1; padding: 8px 10px; overflow-x: auto; white-space: nowrap; }
-.actions { display: flex; gap: 8px; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
-.log-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.log-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 10px; flex-wrap: wrap; }
+@media (max-width: 560px) {
+  .row-2 { grid-template-columns: minmax(0, 1fr); }
+  .input-row input[type="text"], .input-row input[type="password"] { flex-basis: 100%; }
+  .log-head .actions { width: 100%; }
+}
 .log-head h2 { margin: 0; }
 .log-wrap { position: relative; }
 #btn-copy-log {
@@ -178,6 +185,11 @@ video { width: 100%; max-height: 480px; background: #000; border-radius: 8px; ma
 }
 .subpanel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: 0.9rem; }
 .subpanel-head .muted { font-size: 0.8rem; margin: 0; }
+details.subpanel { display: block; }
+details.subpanel > summary { display: list-item; cursor: pointer; }
+details.subpanel > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+details.subpanel > summary .muted { margin-left: 8px; }
+details.subpanel[open] > :not(summary) { margin-top: 8px; }
 .msg-line { min-height: 1.1em; margin: 0; font-size: 0.82rem; }
 .msg-line.ok { color: var(--ok); }
 .msg-line.err { color: var(--danger); }

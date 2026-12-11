@@ -18,7 +18,8 @@ from urllib.parse import parse_qs, urlparse
 import cv2
 
 from .audio_mux import cut_mp3_file, mp3_cut_state, uncut_mp3_file
-from .cli import analyze_step_a_for_ui
+from .cli import analyze_step_a_for_ui, resolve_inputs
+from .detector import parse_dialog_srt, parse_lyric_srt
 from .fetch_audio import (
     download_from_link,
     download_video_from_bilibili,
@@ -151,6 +152,80 @@ def build_cli_args(data: dict) -> list[str]:
     if data.get("sync") and mode != "only_a" and not skip_mp3:
         args.append("--sync")
     return args
+
+
+def preflight_inputs(data: dict) -> dict:
+    """Check saved inputs without decoding media or creating output files."""
+    from types import SimpleNamespace
+
+    errors = {}
+    work_dir = os.path.abspath((data.get("dir") or "").strip() or os.getcwd())
+    mode = data.get("mode", "full")
+    try:
+        build_cli_args(data)
+        if data.get("dry_run") and mode == "skip_a":
+            raise ValueError("Chạy thử không dùng được với chế độ bỏ thoại.")
+    except (ValueError, TypeError) as exc:
+        errors["options"] = str(exc)
+    if not os.path.isdir(work_dir):
+        errors["dir"] = f"Không tìm thấy thư mục: {work_dir}"
+
+    def path_value(key):
+        value = (data.get(key) or "").strip()
+        return _resolve_path(value, work_dir) if value else None
+
+    args = SimpleNamespace(
+        dir=work_dir, video=path_value("video"),
+        dich=None if mode == "skip_a" else path_value("dich"),
+        loinhac=None if mode == "only_a" else path_value("loinhac"),
+        mp3=None if mode == "only_a" or data.get("skip_mp3") else path_value("mp3"),
+        skip_a=mode == "skip_a", only_a=mode == "only_a",
+        skip_mp3=bool(data.get("skip_mp3")),
+    )
+    inputs = {"dir": work_dir}
+    for key, default in (("video", "videodich.mp4"), ("dich", "dich.srt"),
+                         ("loinhac", "loinhac.srt"), ("mp3", "nhac.mp3")):
+        ignored = (key == "dich" and args.skip_a) or (
+            key in ("loinhac", "mp3") and args.only_a) or (key == "mp3" and args.skip_mp3)
+        candidate = getattr(args, key) or os.path.join(work_dir, default)
+        required = key == "video" or (key == "dich" and not args.skip_a)
+        inputs[key] = None if ignored else candidate if required or getattr(args, key) or os.path.isfile(candidate) else None
+        if inputs[key] and not os.path.isfile(inputs[key]):
+            errors[key] = f"Không tìm thấy file: {inputs[key]}"
+    if not errors:
+        inputs = resolve_inputs(args, exit_on_error=False)
+        if args.skip_a:
+            inputs["dich"] = None
+    for key, parser in (("dich", parse_dialog_srt), ("loinhac", parse_lyric_srt)):
+        if inputs.get(key) and key not in errors:
+            try:
+                parser(inputs[key])
+            except (ValueError, OSError, UnicodeError) as exc:
+                errors[key] = str(exc)
+    out_dir = path_value("out_dir") or os.path.dirname(inputs.get("video") or os.path.join(work_dir, "videodich.mp4"))
+    if not path_value("out_dir") and os.path.basename(out_dir) == "downloads" and os.path.basename(os.path.dirname(out_dir)) == MANAGED_DIR:
+        out_dir = os.path.dirname(os.path.dirname(out_dir))
+    if MANAGED_DIR in os.path.normpath(out_dir).split(os.sep):
+        errors["out_dir"] = "Thư mục xuất không được nằm trong thư mục dọn file tải và sao lưu."
+    if os.path.exists(out_dir) and not os.path.isdir(out_dir):
+        errors["out_dir"] = "Đường dẫn xuất không phải thư mục."
+    steps = []
+    if data.get("dry_run"):
+        steps.append("Kiểm tra phụ đề (không xuất video)")
+    else:
+        if not args.only_a:
+            steps.append("Dò logo và lời cũ (xóa nếu tìm thấy)")
+        if not args.skip_a:
+            steps.append("Chèn thoại và nhãn tên")
+        if inputs.get("loinhac"):
+            steps.append("Chèn lời nhạc")
+        if inputs.get("mp3"):
+            steps.append("Ghép MP3")
+        if data.get("ratio") == "1x1":
+            steps.append("Chuyển video vuông")
+        if data.get("preview_only"):
+            steps.append("Chỉ xuất ảnh xem trước")
+    return {"ok": not errors, "inputs": inputs, "out_dir": out_dir, "steps": steps, "errors": errors}
 
 
 def scan_workspace(target_dir: str) -> dict:
@@ -390,6 +465,10 @@ def _reader_thread(proc: subprocess.Popen) -> None:
 
 
 def _start_run(data: dict) -> dict:
+    check = preflight_inputs(data)
+    if not check["ok"]:
+        raise ValueError("\n".join(check["errors"].values()))
+    data = {**data, **check["inputs"], "out_dir": check["out_dir"]}
     work_dir = os.path.abspath((data.get("dir") or "").strip() or os.getcwd())
     if not os.path.isdir(work_dir):
         raise FileNotFoundError(f"Directory not found: {work_dir}")
@@ -710,6 +789,13 @@ class WebHandler(BaseHTTPRequestHandler):
         if parsed.path == "/api/analyze-bubbles":
             try:
                 self._send_json(analyze_step_a_for_ui(data))
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 400)
+            return
+
+        if parsed.path == "/api/preflight":
+            try:
+                self._send_json(preflight_inputs(data))
             except Exception as exc:
                 self._send_json({"error": str(exc)}, 400)
             return

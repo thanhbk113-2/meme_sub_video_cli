@@ -129,6 +129,8 @@ function buildCliString(d) {
 }
 
 function syncUi() {
+  $("btn-run").textContent = $("dry_run").checked ? "Kiểm tra phụ đề"
+    : $("preview_only").checked ? "Xuất ảnh xem trước" : "Xuất video";
   const mode = getMode();
   const is1x1 = $("ratio").value === "1x1";
   const pad = $("pad").value;
@@ -671,33 +673,72 @@ async function pollStatus() {
   }
 }
 
-async function runCli() {
-  logCursor = 0;
-  lastOutputPath = null;
-  $("log-box").textContent = "";
-  $("preview-grid").dataset.sig = "";
-  $("video-player").dataset.path = "";
-  $("preview-wrap").classList.add("hidden");
-  $("video-wrap").classList.add("hidden");
-  $("btn-open-dir").classList.add("hidden");
-
-  const res = await fetch("/api/run", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(collectPayload()),
-  });
-  const data = await res.json();
-  if (!res.ok) {
-    $("log-box").textContent = `Lỗi: ${data.error || "Không thể chạy CLI"}`;
-    setBadge("err", "Lỗi");
+async function runCli(checkOnly = false) {
+  if (srtHasChanges()) {
+    $("preflight-summary").textContent = "SRT có thay đổi chưa lưu. Lưu trước khi kiểm tra hoặc chạy.";
     return;
   }
-  setBadge("running", `Đang chạy (PID ${data.pid})`);
+  if ($("btn-run").disabled) return;
   $("btn-run").disabled = true;
-  $("btn-stop").disabled = false;
-  pollStatus();
-  pollTimer = setInterval(pollStatus, 350);
+  $("btn-preflight").disabled = true;
+  let started = false;
+  try {
+    const payload = collectPayload();
+    for (const key of ["dir", "video", "dich", "loinhac", "mp3", "out_dir"]) {
+      $("error-" + key).textContent = "";
+    }
+    const res = await fetch("/api/preflight", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Không kiểm tra được đầu vào");
+    for (const [key, message] of Object.entries(data.errors)) {
+      if (["dir", "video", "dich", "loinhac", "mp3", "out_dir"].includes(key)) {
+        $("error-" + key).textContent = message;
+      }
+    }
+    const labels = { video: "Video", dich: "Sub thoại", loinhac: "Lời nhạc", mp3: "MP3" };
+    $("preflight-summary").textContent = [
+      data.ok ? "Đầu vào hợp lệ." : "Cần sửa đầu vào:",
+      ...Object.values(data.errors),
+      ...Object.entries(labels).map(([key, label]) => `${label}: ${data.inputs[key] || "Không sử dụng"}`),
+      `Thư mục xuất: ${data.out_dir || ""}`,
+      `Xử lý: ${data.steps.join("; ")}`,
+    ].join("\n");
+    if (!data.ok || checkOnly) return;
+    if (srtHasChanges() || JSON.stringify(collectPayload()) !== JSON.stringify(payload)) {
+      $("preflight-summary").textContent = "Đầu vào đã thay đổi. Lưu SRT và kiểm tra lại trước khi chạy.";
+      return;
+    }
+    const runRes = await fetch("/api/run", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const job = await runRes.json();
+    if (!runRes.ok) throw new Error(job.error || "Không thể chạy CLI");
+    started = true;
+    logCursor = 0;
+    lastOutputPath = null;
+    $("log-box").textContent = "";
+    $("preview-grid").dataset.sig = "";
+    $("video-player").dataset.path = "";
+    $("preview-wrap").classList.add("hidden");
+    $("video-wrap").classList.add("hidden");
+    $("btn-open-dir").classList.add("hidden");
+    setBadge("running", `Đang chạy (PID ${job.pid})`);
+    $("btn-stop").disabled = false;
+    pollStatus();
+    pollTimer = setInterval(pollStatus, 350);
+  } catch (err) {
+    $("preflight-summary").textContent = `Lỗi: ${err.message}`;
+  } finally {
+    if (!started) $("btn-run").disabled = false;
+    $("btn-preflight").disabled = false;
+  }
 }
+
+$("btn-preflight").addEventListener("click", () => runCli(true));
 
 document.querySelectorAll(".preset-btn").forEach((b) => {
   b.addEventListener("click", () => applyPreset(b.dataset.preset));
@@ -911,7 +952,7 @@ document.querySelectorAll(".pick-btn").forEach((btn) => {
   btn.addEventListener("click", () => pickPath(btn));
 });
 $("btn-scan").addEventListener("click", scanDir);
-$("btn-run").addEventListener("click", runCli);
+$("btn-run").addEventListener("click", () => runCli());
 $("btn-stop").addEventListener("click", async () => {
   await fetch("/api/stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
   pollStatus();
@@ -1170,6 +1211,27 @@ $("btn-uncut").addEventListener("click", async () => {
 });
 
 let srtPath = "";
+let srtSavedText = "";
+let srtBusy = false;
+
+function srtHasChanges() {
+  return $("srt-text").value !== srtSavedText;
+}
+
+function updateSrtDirty() {
+  $("srt-dirty").textContent = srtHasChanges() ? "Chưa lưu" : "";
+}
+
+function confirmSrtDiscard() {
+  return !srtHasChanges() || confirm("SRT có thay đổi chưa lưu. Bỏ các thay đổi này?");
+}
+
+$("srt-text").addEventListener("input", updateSrtDirty);
+window.addEventListener("beforeunload", event => {
+  if (!srtHasChanges()) return;
+  event.preventDefault();
+  event.returnValue = "";
+});
 
 function srtTargetPath(which) {
   const typed = absPathOrEmpty($(which).value);
@@ -1179,17 +1241,25 @@ function srtTargetPath(which) {
 }
 
 async function openSrt(which) {
+  if (srtBusy || !confirmSrtDiscard()) return;
   const path = srtTargetPath(which);
+  const previousText = $("srt-text").value;
+  srtBusy = true;
   try {
     const res = await fetch(`/api/srt?path=${encodeURIComponent(path)}`);
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "không đọc được SRT");
+    if ($("srt-text").value !== previousText && !confirmSrtDiscard()) return;
     srtPath = data.path;
     $("srt-text").value = data.text;
+    srtSavedText = $("srt-text").value;
+    updateSrtDirty();
     $("srt-path").textContent = `${data.path}  ·  ${data.encoding}  ·  ${data.size} bytes`;
     setMsg("srt-msg", "Đã nạp file. Sửa xong bấm Lưu.", "ok");
   } catch (err) {
     setMsg("srt-msg", err.message, "err");
+  } finally {
+    srtBusy = false;
   }
 }
 
@@ -1197,20 +1267,39 @@ $("btn-srt-dich").addEventListener("click", () => openSrt("dich"));
 $("btn-srt-loinhac").addEventListener("click", () => openSrt("loinhac"));
 $("btn-srt-reload").addEventListener("click", async () => {
   if (!srtPath) { setMsg("srt-msg", "Chưa mở file nào.", "err"); return; }
-  const res = await fetch(`/api/srt?path=${encodeURIComponent(srtPath)}`);
-  const data = await res.json();
-  if (!res.ok) { setMsg("srt-msg", data.error || "lỗi đọc file", "err"); return; }
-  $("srt-text").value = data.text;
-  setMsg("srt-msg", "Đã đọc lại từ đĩa.", "ok");
+  if (srtBusy || !confirmSrtDiscard()) return;
+  const previousText = $("srt-text").value;
+  srtBusy = true;
+  try {
+    const res = await fetch(`/api/srt?path=${encodeURIComponent(srtPath)}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "lỗi đọc file");
+    if ($("srt-text").value !== previousText && !confirmSrtDiscard()) return;
+    $("srt-text").value = data.text;
+    srtSavedText = $("srt-text").value;
+    updateSrtDirty();
+    setMsg("srt-msg", "Đã đọc lại từ đĩa.", "ok");
+  } catch (err) {
+    setMsg("srt-msg", err.message, "err");
+  } finally {
+    srtBusy = false;
+  }
 });
 
 $("btn-srt-save").addEventListener("click", async () => {
   if (!srtPath) { setMsg("srt-msg", "Mở file trước đã.", "err"); return; }
+  if (srtBusy) return;
+  const text = $("srt-text").value;
+  srtBusy = true;
   try {
-    const data = await postJson("/api/srt-save", { path: srtPath, text: $("srt-text").value });
+    const data = await postJson("/api/srt-save", { path: srtPath, text });
+    srtSavedText = text;
+    updateSrtDirty();
     setMsg("srt-msg", `Đã lưu (${data.size} bytes).`, "ok");
   } catch (err) {
     setMsg("srt-msg", err.message, "err");
+  } finally {
+    srtBusy = false;
   }
 });
 

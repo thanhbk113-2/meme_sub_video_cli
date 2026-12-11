@@ -57,6 +57,7 @@
             <button type="button" id="btn-scan" class="btn-sec">Quét</button>
             <button type="button" class="btn-sec pick-btn" data-target="dir" data-kind="dir">Chọn...</button>
           </div>
+          <div id="error-dir" class="msg-line" role="alert"></div>
         </label>
 
         <label class="field">
@@ -66,25 +67,30 @@
             <select id="pick-video" class="file-select" data-target="video"><option value="">-- Từ thư mục --</option></select>
             <button type="button" class="btn-sec pick-btn" data-target="video" data-kind="file" data-ext="mp4">Chọn...</button>
           </div>
+          <div id="error-video" class="msg-line" role="alert"></div>
+        </label>
 
-          <div class="subpanel">
-            <div class="subpanel-head">
+          <details class="subpanel">
+            <summary class="subpanel-head">
               <strong>Tải video từ link</strong>
               <span class="muted">Bilibili (BV…, b23.tv) → MP4 có tiếng</span>
-            </div>
+            </summary>
             <div class="input-row">
               <input type="text" id="video-url" placeholder="Dán link Bilibili">
               <button type="button" id="btn-video-download" class="btn-sec">Tải MP4</button>
             </div>
+
+            <div id="video-download-msg" class="muted msg-line"></div>
+          </details>
+          <details class="subpanel">
+            <summary class="subpanel-head"><strong>Tài khoản Bilibili</strong></summary>
             <div class="input-row">
               <input type="password" id="bili-cookie" placeholder="SESSDATA (cookie tài khoản, tùy chọn — lấy video chất lượng cao)">
               <button type="button" id="btn-bili-cookie" class="btn-sec">Lưu cookie</button>
               <button type="button" id="btn-bili-cookie-clear" class="btn-sec">Xóa</button>
             </div>
             <div id="bili-account" class="muted msg-line">chưa đăng nhập (dùng cookie khách)</div>
-            <div id="video-download-msg" class="muted msg-line"></div>
-          </div>
-        </label>
+          </details>
 
         <label class="field" id="wrap-dich">
           <span>Sub thoại (<code>--dich</code>)</span>
@@ -93,6 +99,7 @@
             <select id="pick-dich" class="file-select" data-target="dich"><option value="">-- Từ thư mục --</option></select>
             <button type="button" class="btn-sec pick-btn" data-target="dich" data-kind="file" data-ext="srt">Chọn...</button>
           </div>
+          <div id="error-dich" class="msg-line" role="alert"></div>
         </label>
 
         <label class="field" id="wrap-loinhac">
@@ -102,6 +109,7 @@
             <select id="pick-loinhac" class="file-select" data-target="loinhac"><option value="">-- Từ thư mục --</option></select>
             <button type="button" class="btn-sec pick-btn" data-target="loinhac" data-kind="file" data-ext="srt">Chọn...</button>
           </div>
+          <div id="error-loinhac" class="msg-line" role="alert"></div>
         </label>
 
         <div class="field" id="wrap-mp3">
@@ -114,24 +122,25 @@
             <select id="pick-mp3" class="file-select" data-target="mp3"><option value="">-- Từ thư mục --</option></select>
             <button type="button" class="btn-sec pick-btn" data-target="mp3" data-kind="file" data-ext="mp3">Chọn...</button>
           </div>
+          <div id="error-mp3" class="msg-line" role="alert"></div>
 
-          <div class="subpanel">
-            <div class="subpanel-head">
+          <details class="subpanel">
+            <summary class="subpanel-head">
               <strong>Tải MP3 từ link</strong>
               <span class="muted">Chỉ TikTok</span>
-            </div>
+            </summary>
             <div class="input-row">
               <input type="text" id="mp3-url" placeholder="Dán link TikTok">
               <button type="button" id="btn-download" class="btn-sec">Tải MP3</button>
             </div>
             <div id="download-msg" class="muted msg-line"></div>
-          </div>
+          </details>
 
-          <div class="subpanel">
-            <div class="subpanel-head">
+          <details class="subpanel">
+            <summary class="subpanel-head">
               <strong>Cắt MP3</strong>
               <span id="mp3-state" class="muted">chưa chọn file</span>
-            </div>
+            </summary>
             <div class="row-2">
               <label class="field">
                 <span>Bắt đầu (giây)</span>
@@ -148,7 +157,7 @@
               <button type="button" id="btn-mp3-load" class="btn-sec">Tải độ dài</button>
             </div>
             <audio id="mp3-player" controls preload="metadata" class="audio-player"></audio>
-          </div>
+          </details>
         </div>
 
         <div class="field" id="wrap-sync">
@@ -157,18 +166,18 @@
             <span>Đồng bộ video với MP3 (<code>--sync</code>): cắt đầu video nếu video dài hơn MP3, tự lặp nếu ngắn hơn</span>
           </label>
 
-          <div class="subpanel">
-            <div class="subpanel-head">
+          <details class="subpanel">
+            <summary class="subpanel-head">
               <strong>Xem trước đồng bộ</strong>
               <span id="sync-plan" class="muted">chưa tính</span>
-            </div>
+            </summary>
             <div class="input-row">
               <button type="button" id="btn-sync-preview" class="btn-sec">Dựng preview</button>
               <label class="checkbox-field"><input type="checkbox" id="sync-preview-full"> Toàn bộ độ dài (chậm)</label>
             </div>
             <div id="sync-msg" class="muted msg-line"></div>
             <video id="sync-player" class="hidden" controls preload="metadata"></video>
-          </div>
+          </details>
         </div>
 
         <label class="field">
@@ -177,6 +186,7 @@
             <input type="text" id="out_dir" placeholder="Mặc định: cùng thư mục video">
             <button type="button" class="btn-sec pick-btn" data-target="out_dir" data-kind="dir">Chọn...</button>
           </div>
+          <div id="error-out_dir" class="msg-line" role="alert"></div>
         </label>
       </section>
 
@@ -371,8 +381,15 @@
         </div>
       </div>
       <div id="srt-path" class="muted meta-line">Chưa mở file nào.</div>
+      <div id="srt-dirty" class="msg-line" role="status" aria-live="polite"></div>
       <textarea id="srt-text" class="srt-text" spellcheck="false" placeholder="Chọn dich.srt hoặc loinhac.srt để sửa trực tiếp tại đây, rồi bấm Lưu."></textarea>
       <div id="srt-msg" class="muted msg-line"></div>
+    </section>
+
+    <section class="card">
+      <h2>Kiểm tra trước khi chạy</h2>
+      <button type="button" id="btn-preflight" class="btn-sec">Kiểm tra đầu vào</button>
+      <pre id="preflight-summary" role="status" aria-live="polite" style="white-space: pre-wrap; overflow-wrap: anywhere;">Chưa kiểm tra đầu vào. Kiểm tra chỉ đọc file đã lưu, không bảo đảm bố cục hoặc đồng bộ âm thanh.</pre>
     </section>
 
     <section class="card cmd-bar">
@@ -382,7 +399,7 @@
         <button type="button" id="btn-cleanup" class="btn-danger">Xóa file tải &amp; sao lưu</button>
         <button type="button" id="btn-copy" class="btn-sec">Copy lệnh</button>
         <button type="button" id="btn-stop" class="btn-danger" disabled>Dừng</button>
-        <button type="button" id="btn-run" class="btn-pri">Chạy CLI</button>
+        <button type="button" id="btn-run" class="btn-pri">Xuất video</button>
       </div>
     </section>
 
