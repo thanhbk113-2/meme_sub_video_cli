@@ -51,19 +51,41 @@ def probe_media(path: str) -> dict:
     if v is None:
         raise ValueError(f"No video stream in {path}")
     fps_str = v.get("r_frame_rate", "30/1")
-    num, den = (int(x) for x in fps_str.split("/"))
-    fps = num / den
-    nb_frames = int(v.get("nb_frames") or round(float(v.get("duration", 0)) * fps))
-    dur = float(v.get("duration") or data["format"].get("duration", 0))
+    try:
+        num, den = (int(x) for x in fps_str.split("/"))
+    except ValueError:
+        num, den = 30, 1
+    fps = num / den if den and num else 30.0
+    if not den or not num:
+        fps_str = "30/1"
+
+    def _to_float(x):
+        try:
+            return float(x)
+        except (TypeError, ValueError):
+            return 0.0
+
+    nb_frames = int(v.get("nb_frames") or round(_to_float(v.get("duration")) * fps))
+    dur = _to_float(v.get("duration")) or _to_float(data["format"].get("duration"))
+    # ffmpeg auto-rotates on decode, so report display dims (ffprobe reports coded dims)
+    rotation = 0
+    for sd in v.get("side_data_list") or []:
+        if sd.get("rotation") is not None:
+            rotation = int(sd["rotation"])
+            break
+    w, h = int(v["width"]), int(v["height"])
+    if abs(rotation) % 180 == 90:
+        w, h = h, w
     return {
-        "width": int(v["width"]),
-        "height": int(v["height"]),
+        "width": w,
+        "height": h,
+        "rotation": rotation,
         "fps": fps,
         "fps_str": fps_str,
         "nb_frames": nb_frames,
         "duration": dur,
         "has_audio": a is not None,
-        "audio_duration": float(a.get("duration", dur)) if a else 0.0,
+        "audio_duration": (_to_float(a.get("duration")) or dur) if a else 0.0,
     }
 
 
@@ -89,12 +111,11 @@ def extract_frames(video_path: str, frames_dir: str, start_sec: float = 0.0) -> 
     """Decode to one raw bgr24 file (fast memmap reads) instead of thousands of PNGs."""
     os.makedirs(frames_dir, exist_ok=True)
     seek = ["-ss", f"{float(start_sec):.3f}"] if start_sec and start_sec > 0 else []
-    cap = cv2.VideoCapture(video_path)
-    w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-    h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-    fps = float(cap.get(cv2.CAP_PROP_FPS) or 0)
-    cap.release()
+    # ffprobe display dims match ffmpeg's auto-rotated decode; OpenCV dims do not
+    pmeta = probe_media(video_path)
+    w, h = int(pmeta["width"]), int(pmeta["height"])
+    frame_count = int(pmeta["nb_frames"])
+    fps = float(pmeta["fps"])
     if w <= 0 or h <= 0:
         raise RuntimeError(f"Không đọc được kích thước video: {video_path}")
     raw = os.path.join(frames_dir, FRAME_BIN)

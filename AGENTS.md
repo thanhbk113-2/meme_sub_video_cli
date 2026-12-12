@@ -38,7 +38,7 @@ Tài liệu kỹ thuật dành cho AI / lập trình viên bảo trì và mở r
 - **Python 3.10+** (đã kiểm trên `3.12.10`).
 - **FFmpeg & FFprobe (CLI)** trong `PATH`:
   - Tách khung dùng `-fps_mode passthrough` (không dùng `-vsync 0` vì FFmpeg bản mới đã bỏ).
-  - Nén video một lượt từ pipe `bgr24` stdin: `-c:v libx264 -crf 18 -pix_fmt yuv420p -movflags +faststart`.
+  - Nén video một lượt từ pipe `bgr24` stdin: `-c:v libx264 -preset faster -crf 18 -pix_fmt yuv420p -movflags +faststart`.
   - Khi giữ nguyên độ dài và không có MP3 (`-c:a copy`), **không thêm `-shortest`** vì stream âm thanh thực tế có thể ngắn hơn video vài khung (ví dụ `21.000s` vs `21.133s`) gây cắt cụt khung hình cuối.
 - **OpenCV (`opencv-contrib-python`) + NumPy**:
   - Cần `opencv-contrib-python` cho `cv2.xphoto.inpaint(..., INPAINT_SHIFTMAP)`; nếu thiếu `cv2.xphoto`, `logo_clean.py` tự fallback sang `INPAINT_TELEA` kèm cảnh báo.
@@ -71,7 +71,8 @@ flowchart TD
 
 ### `probe.py`
 - `run_cmd`: đọc stdout/stderr của subprocess bằng UTF-8 với `errors="replace"`, tránh lỗi giải mã theo code page Windows; lệnh thất bại vẫn báo `RuntimeError` kèm stderr.
-- `extract_frames`: FFmpeg giải mã một lượt ra `frames.bgr` (rawvideo bgr24) + `frames.json` (n/w/h/start/mtime/size); `read_frame` đọc qua `np.memmap` (fallback PNG cũ). Nhanh hơn đọc từng PNG.
+- `probe_media`: chịu được `r_frame_rate = "0/0"` và `duration = "N/A"` (fallback 30fps / 0.0 thay vì crash); đọc rotation từ `side_data_list` và **hoán đổi width/height khi |rotation| % 180 == 90** để khớp kích thước decode tự xoay của FFmpeg (video quay dọc điện thoại). `fps_str` giữ nguyên phân số gốc (ví dụ `30000/1001`) để `-r` không trôi timing.
+- `extract_frames`: lấy w/h/fps/frame_count từ `probe_media` (ffprobe, khớp decode tự xoay) thay vì `cv2.VideoCapture`; FFmpeg giải mã một lượt ra `frames.bgr` (rawvideo bgr24) + `frames.json` (n/w/h/start/mtime/size); `read_frame` đọc qua `np.memmap` (fallback PNG cũ). Nhanh hơn đọc từng PNG.
 - Kiểm tra dung lượng trước FFmpeg: `remaining = max(0, frame_count - int(max(0, start_sec) * fps))`, rawvideo cần `remaining * W * H * 3` byte; dự phòng `min(256 MiB, max(16 MiB, raw_bytes // 10))`. Thiếu chỗ báo `Không đủ dung lượng` kèm đường dẫn, dung lượng cần/còn. Xóa metadata cũ trước giải mã và xóa rawvideo dở nếu FFmpeg thất bại. Đây chỉ là ước tính cho bước tách khung, chưa gồm làm sạch và encode.
 - Cache khung: `frame_cache_dir` (khóa `size`+`mtime`+`start`, dưới `<video_dir>/.meme_sub_cache/`), `frames_ready` kiểm tra cache, `prune_frame_cache` giữ 2 bản mới nhất. Bật khi dung lượng ước tính `<= MEME_SUB_FRAME_CACHE_MB` (mặc định 2048, đặt `0` để tắt).
 - `cli.py` cache thêm `analysis.json` (scenes/loops/capcut/logo_box) và `clean_refs_<hash>.npz` trong cùng thư mục cache, nên lần chạy sau bỏ qua dò cảnh/logo/khung sạch.
@@ -116,7 +117,7 @@ flowchart TD
 - **Dọn file xuất cũ (`cli.py`)**: sau khi encode + post-check thành công, `cleanup_stale_outputs(target_dir, stem, keep_paths, protected_paths)` xóa các bản `<stem>_*.mp4` / `<stem>_*.srt` do công cụ tạo (chỉ khi mọi token đều thuộc `_OUTPUT_TAGS` = tag hiện tại + khóa `AUDIO_FILTERS`), luôn giữ `out_mp4`/`out_srt` mới và bảo vệ file nguồn (`video`/`dich`/`loinhac`/`mp3`). Cờ `--keep-old-outputs` tắt dọn. `--preview-only` không dọn.
 - **Tải về ghi đè (`fetch_audio.py`)**: `_fresh_target(work_dir, stem, ext)` xóa bản cùng tên cũ và các bản `_2`, `_3`… (kèm `.bak`) trước khi tải, nên tải lại cùng link/tên không sinh file dư.
 - **Lời neon (B)**: `simhei` `22*s` + `arialbd` `26*s` (hỗ trợ `zh_vi` / `vi_only`, pre-render bằng `build_lyric_sprite`), fade `0.14s` + wipe mềm trái→phải (`apply_lyric_wipe_fade`) đặt tại `lyric_y = max(74*s, title_info[0][3] + 3*s)` khi bật Bước A để không bị hộp tiêu đề vàng đè lên dòng chữ Trung.
-- **Ghép overlay (`renderer.py` + `cli.py`)**: `rgba_to_layer` cắt sprite về bbox + precompute BGR/alpha; `blend_layer(..., dy=0, dx=0)` alpha-blend bằng numpy chỉ trong bbox (không chuyển cả khung sang PIL RGBA nữa); bong bóng di chuyển được tách bằng `render_bubble_overlay` vào `moving_layers` và dịch theo `(dx, dy)` từng khung. `wipe_alpha` vector hóa wipe+fade (thay vòng 14 cột). `cli.py` render song song bằng `ThreadPoolExecutor` (`min(8, cpu_count)`, cửa sổ `workers*4` giữ thứ tự), ghi frame theo thứ tự vào pipe FFmpeg.
+- **Ghép overlay (`renderer.py` + `cli.py`)**: `rgba_to_layer` cắt sprite về bbox + precompute BGR/alpha; `blend_layer(..., dy=0, dx=0)` alpha-blend bằng numpy chỉ trong bbox (không chuyển cả khung sang PIL RGBA nữa); bong bóng di chuyển được tách bằng `render_bubble_overlay` vào `moving_layers` và dịch theo `(dx, dy)` từng khung. `wipe_alpha` vector hóa wipe+fade (thay vòng 14 cột). `cli.py` render song song bằng `ThreadPoolExecutor` (`min(8, cpu_count)`, cửa sổ `workers*4` giữ thứ tự), ghi frame theo thứ tự vào pipe FFmpeg qua `np.ascontiguousarray` (tránh copy `tobytes` khi frame liền kề). stderr của FFmpeg encode ghi ra file trong `work/` (stderr=PIPE chưa đọc có thể deadlock với stdin), exception giữa vòng render vẫn kill FFmpeg mồ côi rồi ném lại.
 - **Tỷ lệ `1:1` (D)**: `apply_1x1_canvas` làm chẵn kích thước đích `S`; `blur_clean` cắt/lật dải sạch phía dưới dải tiêu đề vàng (`max(74*s, yel_bottom + pad)` trên `0..160*s`) đè lên vùng tiêu đề vàng gốc trước khi scale-to-cover và `GaussianBlur(sigma * S / 960)`. 4 mức mờ: `light (15, -0.04)`, `medium (30, -0.08)`, `strong (50, -0.10)`, `very_strong (80, -0.12)`.
 
 ### Quản lý file (`managed_files.py`)

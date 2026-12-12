@@ -616,20 +616,16 @@ def test_extract_frames_checks_free_space(tmp_path, monkeypatch):
     import meme_sub.probe as probe
     from collections import namedtuple
 
-    class Capture:
-        def get(self, prop):
-            return {probe.cv2.CAP_PROP_FRAME_WIDTH: 1440,
-                    probe.cv2.CAP_PROP_FRAME_HEIGHT: 1080,
-                    probe.cv2.CAP_PROP_FRAME_COUNT: 839,
-                    probe.cv2.CAP_PROP_FPS: 30}.get(prop, 0)
-        def release(self):
-            pass
+    def fake_probe(_):
+        return {"width": 1440, "height": 1080, "fps": 30.0, "fps_str": "30/1",
+                "nb_frames": 839, "duration": 27.97, "rotation": 0,
+                "has_audio": True, "audio_duration": 27.97}
 
-    monkeypatch.setattr(probe.cv2, "VideoCapture", lambda _: Capture())
+    monkeypatch.setattr(probe, "probe_media", fake_probe)
     usage = namedtuple("usage", "total used free")
     monkeypatch.setattr(probe.shutil, "disk_usage", lambda _: usage(10**10, 10**10 - 100, 100))
     monkeypatch.setattr(probe, "run_cmd", lambda _: pytest.fail("FFmpeg must not start when disk is full"))
-    with pytest.raises(RuntimeError, match="Không đủ dung lượng"):
+    with pytest.raises(RuntimeError, match="Kh\xf4ng \u0111\u1ee7 dung l\u01b0\u1ee3ng"):
         probe.extract_frames("video.mp4", str(tmp_path / "raw"))
 
 
@@ -637,16 +633,12 @@ def test_extract_frames_removes_partial_data(tmp_path, monkeypatch):
     import meme_sub.probe as probe
     from collections import namedtuple
 
-    class Capture:
-        def get(self, prop):
-            return {probe.cv2.CAP_PROP_FRAME_WIDTH: 64,
-                    probe.cv2.CAP_PROP_FRAME_HEIGHT: 48,
-                    probe.cv2.CAP_PROP_FRAME_COUNT: 10,
-                    probe.cv2.CAP_PROP_FPS: 10}.get(prop, 0)
-        def release(self):
-            pass
+    def fake_probe(_):
+        return {"width": 64, "height": 48, "fps": 10.0, "fps_str": "10/1",
+                "nb_frames": 10, "duration": 1.0, "rotation": 0,
+                "has_audio": True, "audio_duration": 1.0}
 
-    monkeypatch.setattr(probe.cv2, "VideoCapture", lambda _: Capture())
+    monkeypatch.setattr(probe, "probe_media", fake_probe)
     usage = namedtuple("usage", "total used free")
     monkeypatch.setattr(probe.shutil, "disk_usage", lambda _: usage(10**10, 0, 10**10))
     raw_dir = tmp_path / "raw"

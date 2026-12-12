@@ -177,5 +177,5 @@ def build_ffmpeg_cmd(
     else:
         cmd.extend(["-map", "0:v"])
 
-    cmd.extend(["-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out_video])
+    cmd.extend(["-c:v", "libx264", "-preset", "faster", "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out_video])
     return cmd

@@ -863,35 +863,51 @@ def main(argv: list[str] | None = None) -> None:
             audio_filter=args.audio_filter, trim_sec=trim_sec,
         )
         print(f"[5/5] Render & nén MP4 ({len(schedule)}f)...", flush=True)
-        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
-        pink_after, c2_count = 0, 0
-        total = len(schedule)
-        workers = max(1, min(8, os.cpu_count() or 1))
-        if workers > 1:
-            from concurrent.futures import ThreadPoolExecutor
+        err_path = os.path.join(work, "ffmpeg_err.txt")
+        proc = None
+        try:
+            with open(err_path, "wb") as err_f:
+                # stderr to file: an unread stderr PIPE can deadlock against stdin writes
+                proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=err_f)
+                pink_after, c2_count = 0, 0
+                total = len(schedule)
+                workers = max(1, min(8, os.cpu_count() or 1))
+                if workers > 1:
+                    from concurrent.futures import ThreadPoolExecutor
 
-            with ThreadPoolExecutor(max_workers=workers) as pool:
-                pending, next_i, window = {}, 1, workers * 4
-                while next_i <= total or pending:
-                    while next_i <= total and len(pending) < window:
-                        pending[next_i] = pool.submit(_render_frame, ctx, next_i)
-                        next_i += 1
-                    out_i = min(pending)
-                    out_fr, pink, used_c2 = pending.pop(out_i).result()
-                    c2_count += int(used_c2)
-                    pink_after += int(pink > 20)
-                    proc.stdin.write(out_fr.tobytes())
-                    show_progress("  Encode", out_i, total)
-        else:
-            for out_i in range(1, total + 1):
-                out_fr, pink, used_c2 = _render_frame(ctx, out_i)
-                c2_count += int(used_c2)
-                pink_after += int(pink > 20)
-                proc.stdin.write(out_fr.tobytes())
-                show_progress("  Encode", out_i, total)
-        proc.stdin.close()
-        err = proc.stderr.read().decode("utf-8", "replace")
-        if proc.wait() != 0:
+                    with ThreadPoolExecutor(max_workers=workers) as pool:
+                        pending, next_i, window = {}, 1, workers * 4
+                        while next_i <= total or pending:
+                            while next_i <= total and len(pending) < window:
+                                pending[next_i] = pool.submit(_render_frame, ctx, next_i)
+                                next_i += 1
+                            out_i = min(pending)
+                            out_fr, pink, used_c2 = pending.pop(out_i).result()
+                            c2_count += int(used_c2)
+                            pink_after += int(pink > 20)
+                            proc.stdin.write(np.ascontiguousarray(out_fr))
+                            show_progress("  Encode", out_i, total)
+                else:
+                    for out_i in range(1, total + 1):
+                        out_fr, pink, used_c2 = _render_frame(ctx, out_i)
+                        c2_count += int(used_c2)
+                        pink_after += int(pink > 20)
+                        proc.stdin.write(np.ascontiguousarray(out_fr))
+                        show_progress("  Encode", out_i, total)
+                proc.stdin.close()
+                proc.wait()
+        except BaseException:
+            if proc is not None:
+                try:
+                    proc.stdin.close()
+                except OSError:
+                    pass
+                proc.kill()
+                proc.wait()
+            raise
+        with open(err_path, "rb") as err_f:
+            err = err_f.read().decode("utf-8", "replace")
+        if proc.returncode != 0:
             sys.exit(f"FFmpeg encode failed: {err}")
 
         out_meta = probe_media(out_mp4)
