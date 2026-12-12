@@ -607,6 +607,22 @@ async function pickPath(btn) {
   }
 }
 
+const BASE_TITLE = document.title;
+let jobAttention = false;
+
+function markJobAttention(state) {
+  if (document.hasFocus()) return;
+  jobAttention = true;
+  document.title = (state === "done" ? "[Hoàn tất] " : "[Lỗi] ") + BASE_TITLE;
+}
+
+window.addEventListener("focus", () => {
+  if (jobAttention) {
+    jobAttention = false;
+    document.title = BASE_TITLE;
+  }
+});
+
 function setBadge(state, text) {
   const b = $("status-badge");
   b.className = `badge ${state}`;
@@ -707,9 +723,11 @@ async function pollStatus() {
       lastStep = 5;
       setProgress(5, "Hoàn tất");
       setBadge("done", "Hoàn tất");
+      markJobAttention("done");
     } else if (data.exit_code !== null) {
       setProgress(lastStep, lastStep ? `Lỗi ở bước ${lastStep}/5` : "Lỗi");
       setBadge("err", `Lỗi (code ${data.exit_code})`);
+      markJobAttention("err");
     } else {
       lastStep = 0;
       setProgress(0, "Chưa chạy");
@@ -1071,6 +1089,21 @@ function setMsg(id, text, kind) {
   el.className = `muted msg-line${kind ? " " + kind : ""}`;
 }
 
+async function withBtnBusy(btn, busyText, msgId, run) {
+  if (btn.disabled) return;
+  const origLabel = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = busyText;
+  try {
+    await run();
+  } catch (err) {
+    if (msgId) setMsg(msgId, err.message, "err");
+  } finally {
+    btn.textContent = origLabel;
+    btn.disabled = false;
+  }
+}
+
 function absPathOrEmpty(p) {
   return (p || "").trim();
 }
@@ -1136,43 +1169,31 @@ $("mp3").addEventListener("blur", refreshMp3State);
 $("btn-download").addEventListener("click", async () => {
   const url = $("mp3-url").value.trim();
   if (!url) { setMsg("download-msg", "Dán link trước đã.", "err"); return; }
-  const btn = $("btn-download");
-  btn.disabled = true;
   setMsg("download-msg", "Đang tải MP3...", "");
-  try {
+  await withBtnBusy($("btn-download"), "Đang tải…", "download-msg", async () => {
     const data = await postJson("/api/download", { url, kind: "mp3", dir: $("dir").value.trim() || "." });
     $("mp3").value = data.path;
     setMsg("download-msg", `Đã tải: ${data.path.split(/[\\/]/).pop()}`, "ok");
     await scanDir();
     await refreshMp3State();
     syncUi();
-  } catch (err) {
-    setMsg("download-msg", err.message, "err");
-  } finally {
-    btn.disabled = false;
-  }
+  });
 });
 
-$("btn-mp3-load").addEventListener("click", refreshMp3State);
+$("btn-mp3-load").addEventListener("click", () => withBtnBusy($("btn-mp3-load"), "Đang đọc…", "", refreshMp3State));
 
 $("btn-video-download").addEventListener("click", async () => {
   const url = $("video-url").value.trim();
   if (!url) { setMsg("video-download-msg", "Dán link Bilibili trước đã.", "err"); return; }
-  const btn = $("btn-video-download");
-  btn.disabled = true;
   setMsg("video-download-msg", "Đang tải MP4...", "");
-  try {
+  await withBtnBusy($("btn-video-download"), "Đang tải…", "video-download-msg", async () => {
     const data = await postJson("/api/download", { url, kind: "video", dir: $("dir").value.trim() || "." });
     $("video").value = data.path;
     setMsg("video-download-msg", `Đã tải: ${data.path.split(/[\\/]/).pop()}`, "ok");
     await scanDir();
     loadVideoFrame(true);
     syncUi();
-  } catch (err) {
-    setMsg("video-download-msg", err.message, "err");
-  } finally {
-    btn.disabled = false;
-  }
+  });
 });
 
 function renderBiliAccount(state) {
@@ -1226,10 +1247,8 @@ $("btn-bili-cookie-clear").addEventListener("click", async () => {
 $("btn-sync-preview").addEventListener("click", async () => {
   const mp3 = absPathOrEmpty($("mp3").value);
   if (!mp3) { setMsg("sync-msg", "Chọn MP3 trước.", "err"); return; }
-  const btn = $("btn-sync-preview");
-  btn.disabled = true;
   setMsg("sync-msg", "Đang dựng preview đồng bộ...", "");
-  try {
+  await withBtnBusy($("btn-sync-preview"), "Đang dựng…", "sync-msg", async () => {
     const full = $("sync-preview-full").checked;
     const data = await postJson("/api/sync-preview", {
       dir: $("dir").value.trim() || ".",
@@ -1251,11 +1270,7 @@ $("btn-sync-preview").addEventListener("click", async () => {
     player.load();
     const tail = data.truncated ? ` (chỉ ${data.preview_seconds.toFixed(0)}s đầu)` : "";
     setMsg("sync-msg", `Preview ${data.target_duration.toFixed(2)}s${tail}`, "ok");
-  } catch (err) {
-    setMsg("sync-msg", err.message, "err");
-  } finally {
-    btn.disabled = false;
-  }
+  });
 });
 
 $("btn-cut").addEventListener("click", async () => {
@@ -1263,29 +1278,31 @@ $("btn-cut").addEventListener("click", async () => {
   if (!p) { setMsg("download-msg", "Chọn MP3 trước.", "err"); return; }
   const start = Number($("mp3-start").value || 0);
   const end = Number($("mp3-end").value || 0);
-  const btn = $("btn-cut");
-  btn.disabled = true;
   setMsg("download-msg", "Đang cắt MP3...", "");
-  try {
+  await withBtnBusy($("btn-cut"), "Đang cắt…", "download-msg", async () => {
     const data = await postJson("/api/mp3-cut", { path: p, start, end });
     setMsg("download-msg", `Đã cắt ${data.start.toFixed(2)}s → ${data.end.toFixed(2)}s (${data.duration.toFixed(2)}s)`, "ok");
     await refreshMp3State();
-  } catch (err) {
-    setMsg("download-msg", err.message, "err");
-  } finally {
-    btn.disabled = false;
-  }
+  });
 });
 
 $("btn-uncut").addEventListener("click", async () => {
+  // ponytail: manual busy state here, refreshMp3State owns btn-uncut.disabled
   const p = absPathOrEmpty($("mp3").value);
   if (!p) { setMsg("download-msg", "Chọn MP3 trước.", "err"); return; }
+  const btn = $("btn-uncut");
+  const origLabel = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Đang khôi phục…";
   try {
     const data = await postJson("/api/mp3-uncut", { path: p });
     setMsg("download-msg", `Đã hủy cắt, MP3 về ${data.duration.toFixed(2)}s`, "ok");
     await refreshMp3State();
   } catch (err) {
     setMsg("download-msg", err.message, "err");
+    btn.disabled = false;
+  } finally {
+    btn.textContent = origLabel;
   }
 });
 
@@ -1390,6 +1407,64 @@ $("btn-srt-notepad").addEventListener("click", async () => {
   } catch (err) {
     setMsg("srt-msg", err.message, "err");
   }
+});
+
+const DROP_RULES = [
+  { test: /\.(mp4|webm|mkv|mov)$/i, target: "video", msg: "error-video" },
+  { test: /\.(mp3|wav|m4a|flac)$/i, target: "mp3", msg: "error-mp3" },
+  { test: /\.srt$/i, targets: ["dich", "loinhac"] },
+];
+
+function assignDroppedFile(name) {
+  for (const rule of DROP_RULES) {
+    if (!rule.test.test(name)) continue;
+    if (rule.target) return rule;
+    for (const id of rule.targets) {
+      if (!$(id).value.trim()) return { target: id, msg: `error-${id}` };
+    }
+    return null;
+  }
+  return null;
+}
+
+let dropDepth = 0;
+const hasDropFiles = (e) => Boolean(e.dataTransfer) && [...e.dataTransfer.types].includes("Files");
+
+window.addEventListener("dragenter", (e) => {
+  if (!hasDropFiles(e)) return;
+  dropDepth += 1;
+  $("drop-overlay").classList.remove("hidden");
+});
+window.addEventListener("dragleave", () => {
+  dropDepth = Math.max(0, dropDepth - 1);
+  if (!dropDepth) $("drop-overlay").classList.add("hidden");
+});
+window.addEventListener("dragover", (e) => {
+  if (hasDropFiles(e)) e.preventDefault();
+});
+window.addEventListener("drop", async (e) => {
+  if (!hasDropFiles(e)) return;
+  e.preventDefault();
+  dropDepth = 0;
+  $("drop-overlay").classList.add("hidden");
+  const files = [...e.dataTransfer.files];
+  if (!files.length) return;
+  const gotMp3 = [];
+  const skipped = [];
+  for (const f of files) {
+    const rule = assignDroppedFile(f.name);
+    if (rule) {
+      $(rule.target).value = f.name;
+      setMsg(rule.msg, `Đã nhận: ${f.name}`, "ok");
+      if (rule.target === "mp3") gotMp3.push(true);
+    } else {
+      skipped.push(f.name);
+    }
+  }
+  if (skipped.length) setMsg("error-dir", `Bỏ qua file không hỗ trợ: ${skipped.join(", ")}`, "err");
+  syncUi();
+  if (gotMp3.length) refreshMp3State();
+  await scanDir();
 });
 
 scanDir();

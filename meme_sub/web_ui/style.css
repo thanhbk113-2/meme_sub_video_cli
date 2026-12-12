@@ -94,7 +94,14 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .cmd-details summary { cursor: pointer; color: var(--muted); font-size: 0.82rem; font-weight: 600; padding-block: 13px; }
 .cmd-details code { display: block; margin-top: 6px; padding: 8px 10px; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cmd-bar .actions-primary { align-items: center; }
-.bar-status { display: none; }
+.bar-status {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 0.82rem; font-weight: 600; color: var(--muted); white-space: nowrap;
+}
+.bar-status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: 0 0 auto; }
+.bar-status.running { color: #7dd3fc; }
+.bar-status.done { color: var(--ok); }
+.bar-status.err { color: var(--danger-text); }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 .log-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 10px; flex-wrap: wrap; }
@@ -132,6 +139,20 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 video { width: 100%; max-height: 480px; background: #000; border-radius: 8px; margin-top: 6px; }
 .meta-line { margin-bottom: 6px; word-break: break-all; }
 .hidden { display: none !important; }
+
+.drop-overlay {
+  position: fixed; inset: 0; z-index: 50;
+  background: rgba(15, 23, 42, 0.82);
+  display: flex; align-items: center; justify-content: center;
+  pointer-events: none; padding: 20px;
+}
+.drop-inner {
+  border: 2px dashed var(--accent); border-radius: 14px;
+  padding: 26px 40px; text-align: center;
+  font-size: 1.1rem; font-weight: 700; color: var(--text);
+  background: rgba(56, 189, 248, 0.08);
+}
+.drop-inner span { display: block; margin-top: 6px; font-size: 0.82rem; font-weight: 400; color: var(--muted); }
 
 .stage-wrap { display: flex; justify-content: center; margin-top: 8px; min-height: 60px; align-items: center; }
 .frame-stage { position: relative; display: inline-block; max-width: 100%; user-select: none; touch-action: none; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; cursor: crosshair; }
@@ -238,11 +259,6 @@ details.subpanel[open] > :not(summary) { margin-top: 8px; }
   .cmd-bar .cmd-details { display: none; }
   .bar-progress { display: block; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: #334155; overflow: hidden; }
   .bar-progress-fill { height: 100%; width: var(--run-progress, 0%); background: var(--accent); transition: width 0.3s ease; }
-  .bar-status { display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
-  .bar-status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
-  .bar-status.running { color: #7dd3fc; }
-  .bar-status.done { color: var(--ok); }
-  .bar-status.err { color: var(--danger-text); }
   .cmd-bar .actions-primary { flex: 0 1 auto; margin-left: auto; flex-wrap: nowrap; gap: 6px; }
   .cmd-bar .actions-primary button { min-width: 80px; }
   #btn-run { min-width: 128px; }
