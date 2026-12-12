@@ -2,6 +2,7 @@ const $ = (id) => document.getElementById(id);
 
 let explicitPadBlur = false;
 let logCursor = 0;
+let lastStep = 0;
 let pollTimer = null;
 let lastOutputPath = null;
 let videoMeta = { width: 0, height: 0, duration: 0 };
@@ -141,7 +142,7 @@ function syncUi() {
   $("wrap-labels").classList.toggle("dimmed", mode === "skip_a");
   $("labels").disabled = mode === "skip_a";
   $("btn-analyze-bubbles").disabled = mode === "skip_a";
-  $("btn-preview-bubbles-bar").disabled = mode === "skip_a";
+  $("btn-preview-bubbles-bar").disabled = mode === "skip_a" || !videoMeta.width;
   $("wrap-loinhac").classList.toggle("dimmed", mode === "only_a");
   $("wrap-mp3").classList.toggle("dimmed", mode === "only_a");
   $("skip_mp3").disabled = mode === "only_a";
@@ -470,7 +471,9 @@ function loadVideoFrame(quiet = false) {
     $("stage-empty").classList.remove("hidden");
     $("stage-empty").textContent = msg;
     videoMeta = { width: 0, height: 0, duration: 0 };
+    $("box-editor-card").classList.add("hidden");
     syncBoxOverlay();
+    syncUi();
   };
   const nextSrc = `/api/file?dir=${encodeURIComponent(dir)}&video=${encodeURIComponent(video)}`;
   vid.onloadedmetadata = () => {
@@ -478,7 +481,9 @@ function loadVideoFrame(quiet = false) {
     updateFrameTimeUi();
     $("frame-stage").classList.remove("hidden");
     $("stage-empty").classList.add("hidden");
+    $("box-editor-card").classList.remove("hidden");
     syncBoxOverlay();
+    syncUi();
   };
   vid.onerror = () => {
     showErr(quiet ? "Chưa tìm thấy video trong thư mục." : "Không tải được video (kiểm tra đường dẫn hoặc chạy lại: python -m meme_sub.web).");
@@ -600,6 +605,29 @@ function setBadge(state, text) {
   const b = $("status-badge");
   b.className = `badge ${state}`;
   b.textContent = text;
+  const bar = $("bar-status");
+  if (bar) {
+    bar.className = `bar-status ${state}`;
+    bar.textContent =
+      state === "running" ? "Đang chạy…" : state === "done" ? "Hoàn tất" : state === "err" ? "Lỗi" : "Sẵn sàng";
+  }
+}
+
+function setProgress(step, label) {
+  const pct = Math.max(0, Math.min(100, Math.round((step / 5) * 100)));
+  document.documentElement.style.setProperty("--run-progress", `${pct}%`);
+  const fill = $("progress-fill");
+  if (fill) fill.style.width = `${pct}%`;
+  const wrap = $("progress-wrap");
+  if (wrap) wrap.setAttribute("aria-valuenow", String(step));
+  if (label) $("progress-label").textContent = label;
+}
+
+function updateProgressFromLog(lines) {
+  const matches = [...lines.join("\n").matchAll(/\[(\d)\s*\/\s*5\]/g)];
+  if (!matches.length) return;
+  lastStep = Number(matches[matches.length - 1][1]);
+  setProgress(lastStep, `Bước ${lastStep}/5`);
 }
 
 function renderResults(data) {
@@ -654,10 +682,12 @@ async function pollStatus() {
     box.textContent += (box.textContent ? "\n" : "") + data.lines.join("\n");
     logCursor = data.next_index;
     if (atBottom) box.scrollTop = box.scrollHeight;
+    updateProgressFromLog(data.lines);
   }
   renderResults(data);
 
   if (data.running) {
+    if (!lastStep) setProgress(0, "Đang chuẩn bị…");
     setBadge("running", `Đang chạy (PID ${data.pid})`);
     $("btn-run").disabled = true;
     $("btn-stop").disabled = false;
@@ -667,9 +697,18 @@ async function pollStatus() {
     pollTimer = null;
     $("btn-run").disabled = false;
     $("btn-stop").disabled = true;
-    if (data.exit_code === 0) setBadge("done", "Hoàn tất");
-    else if (data.exit_code !== null) setBadge("err", `Lỗi (code ${data.exit_code})`);
-    else setBadge("idle", "Sẵn sàng");
+    if (data.exit_code === 0) {
+      lastStep = 5;
+      setProgress(5, "Hoàn tất");
+      setBadge("done", "Hoàn tất");
+    } else if (data.exit_code !== null) {
+      setProgress(lastStep, lastStep ? `Lỗi ở bước ${lastStep}/5` : "Lỗi");
+      setBadge("err", `Lỗi (code ${data.exit_code})`);
+    } else {
+      lastStep = 0;
+      setProgress(0, "Chưa chạy");
+      setBadge("idle", "Sẵn sàng");
+    }
   }
 }
 
@@ -719,6 +758,8 @@ async function runCli(checkOnly = false) {
     if (!runRes.ok) throw new Error(job.error || "Không thể chạy CLI");
     started = true;
     logCursor = 0;
+    lastStep = 0;
+    setProgress(0, "Đang chuẩn bị…");
     lastOutputPath = null;
     $("log-box").textContent = "";
     $("preview-grid").dataset.sig = "";

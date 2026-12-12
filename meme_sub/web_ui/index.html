@@ -44,6 +44,7 @@
           <span>--only-a</span>
         </button>
       </div>
+      <p class="presets-hint">Vuốt ngang để xem thêm preset →</p>
     </section>
 
     <form id="cli-form" class="grid-2">
@@ -64,7 +65,7 @@
           <span>Video gốc (<code>--video</code>)</span>
           <div class="input-row">
             <input type="text" id="video" placeholder="Mặc định: videodich.mp4">
-            <select id="pick-video" class="file-select" data-target="video"><option value="">-- Từ thư mục --</option></select>
+            <select id="pick-video" class="file-select" data-target="video" aria-label="Chọn video từ thư mục làm việc"><option value="">-- Từ thư mục --</option></select>
             <button type="button" class="btn-sec pick-btn" data-target="video" data-kind="file" data-ext="mp4">Chọn...</button>
           </div>
           <div id="error-video" class="msg-line" role="alert"></div>
@@ -76,7 +77,7 @@
               <span class="muted">Bilibili (BV…, b23.tv) → MP4 có tiếng</span>
             </summary>
             <div class="input-row">
-              <input type="text" id="video-url" placeholder="Dán link Bilibili">
+              <input type="text" id="video-url" placeholder="Dán link Bilibili" aria-label="Link video Bilibili">
               <button type="button" id="btn-video-download" class="btn-sec">Tải MP4</button>
             </div>
 
@@ -85,7 +86,7 @@
           <details class="subpanel">
             <summary class="subpanel-head"><strong>Tài khoản Bilibili</strong></summary>
             <div class="input-row">
-              <input type="password" id="bili-cookie" placeholder="SESSDATA (cookie tài khoản, tùy chọn — lấy video chất lượng cao)">
+              <input type="password" id="bili-cookie" placeholder="SESSDATA (cookie tài khoản, tùy chọn — lấy video chất lượng cao)" aria-label="Cookie SESSDATA Bilibili">
               <button type="button" id="btn-bili-cookie" class="btn-sec">Lưu cookie</button>
               <button type="button" id="btn-bili-cookie-clear" class="btn-sec">Xóa</button>
             </div>
@@ -96,7 +97,7 @@
           <span>Sub thoại (<code>--dich</code>)</span>
           <div class="input-row">
             <input type="text" id="dich" placeholder="Mặc định: dich.srt">
-            <select id="pick-dich" class="file-select" data-target="dich"><option value="">-- Từ thư mục --</option></select>
+            <select id="pick-dich" class="file-select" data-target="dich" aria-label="Chọn file sub thoại từ thư mục làm việc"><option value="">-- Từ thư mục --</option></select>
             <button type="button" class="btn-sec pick-btn" data-target="dich" data-kind="file" data-ext="srt">Chọn...</button>
           </div>
           <div id="error-dich" class="msg-line" role="alert"></div>
@@ -106,7 +107,7 @@
           <span>Lời nhạc (<code>--loinhac</code>)</span>
           <div class="input-row">
             <input type="text" id="loinhac" placeholder="Mặc định: loinhac.srt (nếu có)">
-            <select id="pick-loinhac" class="file-select" data-target="loinhac"><option value="">-- Từ thư mục --</option></select>
+            <select id="pick-loinhac" class="file-select" data-target="loinhac" aria-label="Chọn file lời nhạc từ thư mục làm việc"><option value="">-- Từ thư mục --</option></select>
             <button type="button" class="btn-sec pick-btn" data-target="loinhac" data-kind="file" data-ext="srt">Chọn...</button>
           </div>
           <div id="error-loinhac" class="msg-line" role="alert"></div>
@@ -118,8 +119,8 @@
             <label class="inline-check"><input type="checkbox" id="skip_mp3"> Bỏ qua ghép MP3 (<code>--skip-mp3</code>)</label>
           </div>
           <div class="input-row">
-            <input type="text" id="mp3" placeholder="Mặc định: nhac.mp3 (nếu có)">
-            <select id="pick-mp3" class="file-select" data-target="mp3"><option value="">-- Từ thư mục --</option></select>
+            <input type="text" id="mp3" placeholder="Mặc định: nhac.mp3 (nếu có)" aria-label="Đường dẫn file MP3">
+            <select id="pick-mp3" class="file-select" data-target="mp3" aria-label="Chọn file MP3 từ thư mục làm việc"><option value="">-- Từ thư mục --</option></select>
             <button type="button" class="btn-sec pick-btn" data-target="mp3" data-kind="file" data-ext="mp3">Chọn...</button>
           </div>
           <div id="error-mp3" class="msg-line" role="alert"></div>
@@ -130,7 +131,7 @@
               <span class="muted">Chỉ TikTok</span>
             </summary>
             <div class="input-row">
-              <input type="text" id="mp3-url" placeholder="Dán link TikTok">
+              <input type="text" id="mp3-url" placeholder="Dán link TikTok" aria-label="Link MP3 TikTok">
               <button type="button" id="btn-download" class="btn-sec">Tải MP3</button>
             </div>
             <div id="download-msg" class="muted msg-line"></div>
@@ -290,9 +291,9 @@
       </section>
     </form>
 
-    <section class="card" id="box-editor-card">
+    <section class="card hidden" id="box-editor-card">
       <div class="log-head">
-        <h2>3b. Căn chỉnh ô vuông &amp; dàn bong bóng (4 góc trên khung video)</h2>
+        <h2>3.1. Căn chỉnh ô vuông &amp; dàn bong bóng (4 góc trên khung video)</h2>
         <div class="actions">
           <button type="button" id="btn-analyze-bubbles" class="btn-pri">Tự động dàn bong bóng (4/5)</button>
           <button type="button" id="btn-load-frame" class="btn-sec">Tải khung</button>
@@ -315,7 +316,7 @@
             <button type="button" id="btn-play-pause" class="btn-pri">▶ Phát</button>
             <button type="button" id="btn-step-back" class="btn-sec">-1s</button>
             <button type="button" id="btn-step-fwd" class="btn-sec">+1s</button>
-            <input type="range" id="frame-time" min="0" max="10" step="0.05" value="0">
+            <input type="range" id="frame-time" min="0" max="10" step="0.05" value="0" aria-label="Tua khung hình">
           </div>
         </div>
       </div>
@@ -371,7 +372,7 @@
 
     <section class="card" id="srt-editor-card">
       <div class="log-head">
-        <h2>3c. Sửa nhanh file SRT</h2>
+        <h2>3.2. Sửa nhanh file SRT</h2>
         <div class="actions">
           <button type="button" id="btn-srt-dich" class="btn-sec">Mở dich.srt</button>
           <button type="button" id="btn-srt-loinhac" class="btn-sec">Mở loinhac.srt</button>
@@ -382,31 +383,42 @@
       </div>
       <div id="srt-path" class="muted meta-line">Chưa mở file nào.</div>
       <div id="srt-dirty" class="msg-line" role="status" aria-live="polite"></div>
-      <textarea id="srt-text" class="srt-text" spellcheck="false" placeholder="Chọn dich.srt hoặc loinhac.srt để sửa trực tiếp tại đây, rồi bấm Lưu."></textarea>
+      <textarea id="srt-text" class="srt-text" spellcheck="false" placeholder="Chọn dich.srt hoặc loinhac.srt để sửa trực tiếp tại đây, rồi bấm Lưu." aria-label="Nội dung file SRT"></textarea>
       <div id="srt-msg" class="muted msg-line"></div>
     </section>
 
-    <section class="card">
-      <h2>Kiểm tra trước khi chạy</h2>
-      <button type="button" id="btn-preflight" class="btn-sec">Kiểm tra đầu vào</button>
+    <section class="card" id="run-card">
+      <h2>4. Kiểm tra &amp; chạy</h2>
+      <div class="actions">
+        <button type="button" id="btn-preflight" class="btn-sec">Kiểm tra đầu vào</button>
+        <button type="button" id="btn-preview-bubbles-bar" class="btn-sec">Preview bong bóng (4/5)</button>
+        <button type="button" id="btn-copy" class="btn-sec">Copy lệnh</button>
+        <button type="button" id="btn-cleanup" class="btn-danger">Xóa file tải &amp; sao lưu</button>
+      </div>
       <pre id="preflight-summary" role="status" aria-live="polite" style="white-space: pre-wrap; overflow-wrap: anywhere;">Chưa kiểm tra đầu vào. Kiểm tra chỉ đọc file đã lưu, không bảo đảm bố cục hoặc đồng bộ âm thanh.</pre>
     </section>
 
     <section class="card cmd-bar">
-      <code id="cmd-preview">python -m meme_sub.cli</code>
-      <div class="actions">
-        <button type="button" id="btn-preview-bubbles-bar" class="btn-sec">Preview bong bóng (4/5)</button>
-        <button type="button" id="btn-cleanup" class="btn-danger">Xóa file tải &amp; sao lưu</button>
-        <button type="button" id="btn-copy" class="btn-sec">Copy lệnh</button>
-        <button type="button" id="btn-stop" class="btn-danger" disabled>Dừng</button>
+      <div class="bar-progress" aria-hidden="true"><div class="bar-progress-fill"></div></div>
+      <details class="cmd-details">
+        <summary>Lệnh CLI</summary>
+        <code id="cmd-preview">python -m meme_sub.cli</code>
+      </details>
+      <span id="bar-status" class="bar-status">Sẵn sàng</span>
+      <div class="actions actions-primary">
         <button type="button" id="btn-run" class="btn-pri">Xuất video</button>
+        <button type="button" id="btn-stop" class="btn-danger" disabled>Dừng</button>
       </div>
     </section>
 
     <section class="card">
       <div class="log-head">
-        <h2>4. Tiến trình & Kết quả</h2>
+        <h2>5. Tiến trình & Kết quả</h2>
         <button type="button" id="btn-open-dir" class="btn-sec hidden">Mở thư mục xuất</button>
+      </div>
+      <div class="progress-wrap" id="progress-wrap" role="progressbar" aria-label="Tiến độ pipeline" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0">
+        <div class="progress-track"><div id="progress-fill" class="progress-fill"></div></div>
+        <span id="progress-label" class="progress-label">Chưa chạy</span>
       </div>
       <div class="log-wrap">
         <pre id="log-box" class="log-box">Sẵn sàng. Chọn preset hoặc chỉnh thông số rồi bấm "Chạy CLI".</pre>

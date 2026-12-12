@@ -14,6 +14,7 @@ test('run button describes the output and dry-run takes priority', () => {
   };
   const context = vm.createContext({
     $, getMode: () => 'full',
+    videoMeta: { width: 960, height: 720, duration: 0 },
     document: { querySelector: () => ({}) },
     collectPayload: () => ({}), buildCliString: () => '', syncBoxOverlay() {},
   });

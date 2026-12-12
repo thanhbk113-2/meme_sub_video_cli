@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web-ui",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "meme_sub.web", "--dir", ".", "--port", "8765", "--no-open"],
+      "port": 8765
+    }
+  ]
+}
