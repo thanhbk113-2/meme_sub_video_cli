@@ -472,6 +472,7 @@ function loadVideoFrame(quiet = false) {
     $("stage-empty").textContent = msg;
     videoMeta = { width: 0, height: 0, duration: 0 };
     $("box-editor-card").classList.add("hidden");
+    $("error-video").textContent = msg;
     syncBoxOverlay();
     syncUi();
   };
@@ -482,6 +483,7 @@ function loadVideoFrame(quiet = false) {
     $("frame-stage").classList.remove("hidden");
     $("stage-empty").classList.add("hidden");
     $("box-editor-card").classList.remove("hidden");
+    $("error-video").textContent = "";
     syncBoxOverlay();
     syncUi();
   };
