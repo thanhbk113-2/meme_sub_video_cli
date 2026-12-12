@@ -262,8 +262,8 @@ def _extract_boxes(
         ms.append(fg)
     # Keep dialogue when animation obscures a minority of the sampled frames.
     stable = np.mean(ms, axis=0) > (0.75 if is_yellow else 0.6)
-    # Yellow labels need a tighter join so nearby stage highlights stay separate.
-    dx = max(4, int(round(16 * s_scale))) if is_yellow else max(12, int(round(22 * s_scale)))
+    # Yellow labels and white dialogues need tighter horizontal join so adjacent speakers stay separate.
+    dx = max(4, int(round(16 * s_scale))) if is_yellow else max(8, int(round(14 * s_scale)))
     dy = max(8, int(round(13 * s_scale)))
     dil = cv2.dilate(stable.astype(np.uint8) * 255, cv2.getStructuringElement(cv2.MORPH_RECT, (dx, dy)))
     num, _, st, _ = cv2.connectedComponentsWithStats(dil)
@@ -290,33 +290,67 @@ def _extract_boxes(
             or (y1 - y0) < min_h
         ):
             continue
+        if not is_yellow:
+            # Reject horizontal window blinds / smooth bright wall surfaces at edges.
+            bw, bh = x1 - x0, y1 - y0
+            is_tall_band = bh > max(26, int(round(52 * s_scale)))
+            is_edge_band = (x0 <= 3 or x1 >= W - 4) and bw > max(40, int(round(80 * s_scale))) and bh >= min_h
+            if is_tall_band or is_edge_band:
+                patch = stable[max(0, y0 - ymin):max(1, y1 - ymin + 1), x0:x1 + 1]
+                row_has = patch.any(axis=1)
+                if patch.shape[1] >= 2 and row_has.any():
+                    row_trans = np.abs(np.diff(patch[row_has].astype(np.int8), axis=1)).sum(axis=1)
+                    if float(np.median(row_trans)) < (8.0 if is_tall_band else 6.0):
+                        continue
         out.append((x0, y0, x1, y1))
     if not is_yellow:
-        # Join spaced punctuation (including full-width commas) and detached glyph parts.
-        gap = max(6, int(round(22 * s_scale)))
+        # Join spaced punctuation and detached glyphs without merging two separate speaker boxes.
+        wide_gap = max(2, int(round(8 * s_scale)))
+        frag_gap = max(6, int(round(22 * s_scale)))
         comma_gap = max(10, int(round(35 * s_scale)))
+        frag_w = max(20, int(round(44 * s_scale)))
         merged = []
         for box in sorted(out):
             x0, y0, x1, y1 = box
+            bw = x1 - x0
             for i, (a0, b0, a1, b1) in enumerate(merged):
                 overlap_y = min(y1, b1) - max(y0, b0)
                 min_bh = min(y1 - y0, b1 - b0)
-                dx = x0 - a1
-                if (dx <= gap and overlap_y >= 0.5 * min_bh) or (
-                    dx <= comma_gap and overlap_y >= 0.75 * min_bh
-                    and ((x1 - x0) <= int(18 * s_scale) or _ends_with_low_punct(stable, merged[i], ymin, s_scale))
+                gap_x = x0 - a1
+                is_frag = bw <= frag_w or (a1 - a0) <= frag_w
+                if (
+                    (gap_x <= wide_gap and overlap_y >= 0.5 * min_bh)
+                    or (is_frag and gap_x <= frag_gap and overlap_y >= 0.5 * min_bh)
+                    or (
+                        gap_x <= comma_gap and overlap_y >= 0.75 * min_bh
+                        and (bw <= int(18 * s_scale) or _ends_with_low_punct(stable, merged[i], ymin, s_scale))
+                    )
                 ):
                     merged[i] = (min(x0, a0), min(y0, b0), max(x1, a1), max(y1, b1))
                     break
             else:
                 merged.append(box)
-        # Apply size limits after joining narrow punctuation to its sentence.
+        # Apply size and stroke-density limits after joining narrow punctuation to its sentence.
         min_dlg_w = max(16, int(28 * s_scale))
         min_dlg_h = max(12, int(22 * s_scale))
-        out = [
-            b for b in merged
-            if b[2] - b[0] >= max(min_dlg_w, int(0.8 * (b[3] - b[1]))) and b[3] - b[1] >= min_dlg_h
-        ]
+        min_px_after = max(20, int(120 * s_scale * s_scale))
+        narrow_w = int(140 * s_scale)
+        filtered = []
+        for b in merged:
+            bw, bh = b[2] - b[0], b[3] - b[1]
+            if bw < max(min_dlg_w, int(0.8 * bh)) or bh < min_dlg_h:
+                continue
+            patch = stable[max(0, b[1] - ymin):max(1, b[3] - ymin + 1), b[0]:b[2] + 1]
+            if int(patch.sum()) < min_px_after:
+                continue
+            if bw < narrow_w:
+                row_has = patch.any(axis=1)
+                if patch.shape[1] >= 2 and row_has.any():
+                    row_trans = np.abs(np.diff(patch[row_has].astype(np.int8), axis=1)).sum(axis=1)
+                    if float(np.median(row_trans)) <= 3.0:
+                        continue
+            filtered.append(b)
+        out = filtered
     if len(imgs) >= 3:
         # Recover sliding or shaking boxes present in >60% of sampled frames.
         tracks: list[list[tuple[int, int, int, int]]] = []

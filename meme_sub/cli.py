@@ -266,8 +266,22 @@ def _layout_step_a(src_dir: str, W: int, H: int, s_scale: float, title_cue, matc
     title_orig = detect_title_box(src_dir, H, W)
     dummy = Image.new("RGBA", (W, H))
     ddraw = ImageDraw.Draw(dummy)
+    req_pad = max(3, int(round(6 * s_scale)))
+    title_edge = max(2, int(round(4 * s_scale)))
+    el = min(title_edge, max(0, title_orig[0] - req_pad))
+    er = max(W - title_edge, min(W - 1, title_orig[2] + req_pad))
+    el = min(el, (W - 1) - er)
+    er = (W - 1) - el
+
+    title_text = title_cue[2]
     f_title = ImageFont.truetype(FONT_UI_BOLD, max(14, int(round(25 * s_scale))))
-    title_box = compute_bubble_box(ddraw, "title", title_orig, title_cue[2], f_title, W, H, s_scale)
+    title_box = compute_bubble_box(ddraw, "title", title_orig, title_text, f_title, W, H, s_scale)
+    for pt in (25, 22, 20, 19, 18, 16, 14):
+        cand_f = ImageFont.truetype(FONT_UI_BOLD, max(12, int(round(pt * s_scale))))
+        cand_box = compute_bubble_box(ddraw, "title", title_orig, title_text, cand_f, W, H, s_scale)
+        if cand_box[0] >= el and cand_box[2] <= er:
+            f_title, title_box = cand_f, cand_box
+            break
     seg_layouts = [(s, e, si, layout_segment(ddraw, items, W, H, s_scale)) for s, e, si, items in matched]
     return title_orig, title_box, f_title, ddraw, seg_layouts
 

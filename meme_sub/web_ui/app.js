@@ -208,6 +208,7 @@ function syncBoxOverlay() {
   boxEl.style.width = `${((x1 - x0) / videoMeta.width) * 100}%`;
   boxEl.style.height = `${((y1 - y0) / videoMeta.height) * 100}%`;
   $("drag-label").textContent = `${x0}, ${y0} → ${x1}, ${y1}`;
+  boxEl.setAttribute("aria-label", `${target === "box" ? "Vùng xóa logo" : "Vùng xóa lời"} ${x0},${y0}→${x1},${y1}. Mũi tên: di chuyển · Shift: 10px · Ctrl: kéo mép.`);
 }
 
 function getActiveSegment() {
@@ -281,6 +282,7 @@ function updateBubbleElementStyle(key, box) {
     const kindTxt = el.dataset.kindLabel || "";
     tag.textContent = `${kindTxt} ${x0},${y0}→${x1},${y1}${edited ? " *" : ""}`;
   }
+  el.setAttribute("aria-label", `${el.dataset.kindLabel || "Ô"} ${x0},${y0}→${x1},${y1}${edited ? " (đã chỉnh)" : ""}. Mũi tên: di chuyển · Shift: 10px · Ctrl: kéo mép.`);
 }
 
 function addBoxForUnmatchedCue(segIndex, uIdx) {
@@ -435,6 +437,8 @@ function renderBubblesOverlay(forceRebuild = false) {
       div.className = `bubble-box kind-${it.kind}`;
       div.dataset.bkey = it.key;
       div.dataset.kindLabel = it.kindLabel;
+      div.tabIndex = 0;
+      div.setAttribute("role", "group");
       div.innerHTML = `<span class="drag-label"></span><div class="bubble-preview-text"></div>`
         + `<div class="handle nw" data-h="nw"></div><div class="handle ne" data-h="ne"></div>`
         + `<div class="handle sw" data-h="sw"></div><div class="handle se" data-h="se"></div>`;
@@ -983,6 +987,38 @@ window.addEventListener("pointermove", (e) => {
 });
 
 window.addEventListener("pointerup", () => { dragState = null; });
+$("frame-stage").addEventListener("keydown", (e) => {
+  const step = e.shiftKey ? 10 : 1;
+  const dx = e.key === "ArrowRight" ? step : e.key === "ArrowLeft" ? -step : 0;
+  const dy = e.key === "ArrowDown" ? step : e.key === "ArrowUp" ? -step : 0;
+  if (!dx && !dy && !e.ctrlKey) return;
+  const target = activeBoxTarget();
+  let key = null;
+  let cur = null;
+  if (target === "bubbles") {
+    const bEl = document.activeElement && document.activeElement.closest(".bubble-box");
+    if (!bEl) return;
+    key = bEl.dataset.bkey;
+    cur = getBubbleCoords(key);
+  } else {
+    if (document.activeElement !== $("drag-box")) return;
+    cur = parseBoxValue($(target).value);
+  }
+  if (!cur) return;
+  e.preventDefault();
+  const box = [...cur];
+  if (e.ctrlKey) {
+    if (e.key === "ArrowLeft") box[0] -= step;
+    else if (e.key === "ArrowRight") box[2] += step;
+    else if (e.key === "ArrowUp") box[1] -= step;
+    else if (e.key === "ArrowDown") box[3] += step;
+    else return;
+  } else {
+    box[0] += dx; box[1] += dy; box[2] += dx; box[3] += dy;
+  }
+  if (key) setBubbleCoords(key, ...box);
+  else setBoxCoords(...box);
+});
 document.querySelectorAll(".file-select").forEach((sel) => {
   sel.addEventListener("change", () => {
     if (sel.value) $(sel.dataset.target).value = sel.value;

@@ -1,159 +1,83 @@
 1
-00:00:00,000 --> 00:00:33,133
-Khi bạn đi thi hát nhạc remix cực suy
+00:00:00,000 --> 00:00:36,700
+Khi thất tình tôi hát trong ký túc xá và hát bài "Vở Kịch Bồ Câu Trắng Và Quạ Đen Yêu Nhau"
 
 2
-00:00:00,000 --> 00:00:00,333
-[Nếu Có Thể]
+00:00:00,000 --> 00:00:06,300
+[Tôi]
 
 3
-00:00:00,000 --> 00:00:00,333
-[Mưa Yêu]
+00:00:06,300 --> 00:00:08,500
+[Bạn phòng] Sao nó vừa tắm vừa hát luôn thế?
 
 4
-00:00:00,000 --> 00:00:00,333
-[Nhảy Lầu]
+00:00:06,300 --> 00:00:08,500
+[Bạn phòng] Nghe giọng này chắc là thất tình rồi.
 
 5
-00:00:00,000 --> 00:00:00,333
-[Trong Sương]
+00:00:08,500 --> 00:00:11,500
+[Bạn phòng] Đừng nói nó vừa khóc vừa tắm nhé?
 
 6
-00:00:00,333 --> 00:00:03,333
-[Nếu Có Thể] Quán quân chắc chắn thuộc về tôi rồi!
+00:00:08,500 --> 00:00:11,500
+[Bạn phòng] Chắc chắn luôn rồi.
 
 7
-00:00:00,333 --> 00:00:03,333
-[Mưa Yêu]
+00:00:11,500 --> 00:00:13,500
+[Đàn chị] Bạn cười khẽ thôi, mấy em trai nhìn kìa.
 
 8
-00:00:00,333 --> 00:00:03,333
-[Nhảy Lầu] Nhạc tôi mới là chân ái nhé!
+00:00:11,500 --> 00:00:13,500
+[Đàn chị] Cuối cùng cũng tới lượt tôi kiểm tra phòng nam!
 
 9
-00:00:00,333 --> 00:00:03,333
-[Trong Sương]
+00:00:13,500 --> 00:00:18,433
+[Đàn chị] Em khóa dưới này hát hay quá đi mất.
 
 10
-00:00:03,333 --> 00:00:06,333
-[Nếu Có Thể]
+00:00:13,500 --> 00:00:18,433
+[Đàn chị] Em trai này học lớp nào thế nhỉ?
 
 11
-00:00:03,333 --> 00:00:06,333
-[Mưa Yêu] Câu vừa rồi nghe áp lực ngang!
+00:00:18,433 --> 00:00:21,500
+[Tôi] Bọn mình đã yêu nhau 6 năm, tròn sáu năm.
 
 12
-00:00:03,333 --> 00:00:06,333
-[Nhảy Lầu]
+00:00:21,500 --> 00:00:24,600
+[Tôi] Giờ bạn lại nói với tôi mèo chuột khác loài.
 
 13
-00:00:03,333 --> 00:00:06,333
-[Trong Sương] Bài suy thế này tôi còn cửa không?
+00:00:24,600 --> 00:00:27,500
+[Bạn phòng] Sao nước mắt cứ tự dưng chảy ra thế này.
 
 14
-00:00:06,333 --> 00:00:09,333
-[Bạn]
+00:00:24,600 --> 00:00:27,500
+[Bạn phòng] Sao tự nhiên hơi không kìm được nước mắt rồi.
 
 15
-00:00:06,333 --> 00:00:09,333
-[Giám khảo 1] Thí sinh này hát cuốn vậy sao?
+00:00:27,500 --> 00:00:30,500
+[Bạn phòng] Tiếc nuối không, kẻ thầm thương nhát gan?
 
 16
-00:00:06,333 --> 00:00:09,333
-[Giám khảo 2] Mới câu mở đầu đã nổi da gà!
+00:00:27,500 --> 00:00:30,500
+[Bạn phòng] Đau lòng không, kẻ tỏ tình vô vọng?
 
 17
-00:00:09,333 --> 00:00:12,333
-[Bạn]
+00:00:30,500 --> 00:00:33,100
+[Đàn chị] Muốn yêu đương với em khóa dưới quá!
 
 18
-00:00:09,333 --> 00:00:12,333
-[Giám khảo 1] Nghe câu nắng phai mà nhớ người cũ...
+00:00:30,500 --> 00:00:33,100
+[Đàn chị] Em trai này tôi đổ gục luôn rồi.
 
 19
-00:00:09,333 --> 00:00:12,333
-[Giám khảo 2] Ủa sao tự nhiên lại suy ngang vậy?
+00:00:33,100 --> 00:00:34,800
+[Đàn chị]
 
 20
-00:00:12,333 --> 00:00:15,333
-[Bạn]
+00:00:34,800 --> 00:00:36,700
+[Đàn chị] Tôi nhắm trước rồi, bạn đừng hòng giành!
 
 21
-00:00:12,333 --> 00:00:15,333
-[Giám khảo 1] Tôi muốn khóc quá ông ơi...
-
-22
-00:00:12,333 --> 00:00:15,333
-[Giám khảo 2] Nhạc bước sai mà thấm dữ vậy trời?
-
-23
-00:00:15,333 --> 00:00:18,333
-[Bạn]
-
-24
-00:00:15,333 --> 00:00:18,333
-[Giám khảo 1] Ông không hiểu đâu, thanh xuân tôi đấy!
-
-25
-00:00:15,333 --> 00:00:18,333
-[Giám khảo 2] Thế chẳng lẽ không phải thanh xuân tôi à?
-
-26
-00:00:18,333 --> 00:00:21,333
-[Bạn]
-
-27
-00:00:18,333 --> 00:00:21,333
-[Giám khảo 1] Chuyện tình cảm tôi chịu thua rồi...
-
-28
-00:00:18,333 --> 00:00:21,333
-[Giám khảo 2] Này đừng quên mình đang chấm thi đấy!
-
-29
-00:00:21,333 --> 00:00:24,333
-[Bạn]
-
-30
-00:00:21,333 --> 00:00:24,333
-[Giám khảo 1] Giọng hát đúng là đỉnh cao thật!
-
-31
-00:00:21,333 --> 00:00:24,333
-[Giám khảo 2] Mấy thí sinh còn lại dẹp luôn đi!
-
-32
-00:00:24,333 --> 00:00:27,333
-[Bạn]
-
-33
-00:00:24,333 --> 00:00:27,333
-[Giám khảo 1] Khỏi cần chấm giải nhất nữa đâu!
-
-34
-00:00:24,333 --> 00:00:27,333
-[Giám khảo 2] Vì quán quân đang đứng trên sân khấu!
-
-35
-00:00:27,333 --> 00:00:30,333
-[Bạn]
-
-36
-00:00:27,333 --> 00:00:30,333
-[Giám khảo 1] Nghe câu tình tàn là trao cúp luôn!
-
-37
-00:00:27,333 --> 00:00:30,333
-[Giám khảo 2] Ủa nãy ông còn khóc sướt mướt mà?
-
-38
-00:00:30,333 --> 00:00:33,133
-[Bạn]
-
-39
-00:00:30,333 --> 00:00:33,133
-[Giám khảo 1] Đây mới đúng là âm nhạc đích thực!
-
-40
-00:00:30,333 --> 00:00:33,133
-[Giám khảo 2] Quá cháy, đúng chuẩn tiên nhạc luôn!
+00:00:34,800 --> 00:00:36,700
+[Đàn chị] Rõ ràng là tôi để ý trước mà!

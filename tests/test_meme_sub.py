@@ -825,3 +825,20 @@ def test_apply_layout_overrides_and_verify(tmp_path):
     # Overridden dialog moved into y=150 (<165) must pass verify_layout without AssertionError
     verify_layout(title_orig, new_tbox, seg_layouts, W, H, s, skip_title=skip_t, skip_bubbles=skip_b)
     assert new_ft is not None and new_t
+
+def test_extract_boxes_ignores_window_blinds_and_keeps_adjacent_speakers():
+    import cv2
+    from meme_sub.detector import _extract_boxes
+
+    blinds = np.full((720, 960, 3), 100, dtype=np.uint8)
+    for y in range(190, 360, 18):
+        blinds[y:y + 12, 720:955] = (245, 245, 245)
+        blinds[y + 12:y + 16, 720:955] = (30, 30, 30)
+    assert _extract_boxes([blinds] * 7, 180, 575, False, 1.0) == []
+
+    dual = np.full((720, 960, 3), 120, dtype=np.uint8)
+    cv2.putText(dual, "LEFT BOX", (210, 270), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 0), 7)
+    cv2.putText(dual, "LEFT BOX", (210, 270), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 2)
+    cv2.putText(dual, "RIGHT BOX", (392, 270), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 0), 7)
+    cv2.putText(dual, "RIGHT BOX", (392, 270), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 2)
+    assert len(_extract_boxes([dual] * 7, 180, 575, False, 1.0)) == 2

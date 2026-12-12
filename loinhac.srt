@@ -1,39 +1,59 @@
 1
-00:00:00,100 --> 00:00:03,200
-Chỉ còn tai ương thâu đêm
+00:00:00,200 --> 00:00:03,000
+故事分岔你把我丢下
+Câu chuyện rẽ lối, em bỏ lại anh
 
 2
-00:00:03,300 --> 00:00:06,200
-Không còn tương lai đâu em
+00:00:03,100 --> 00:00:05,850
+故作优雅我假装放下
+Cố tỏ ra thanh thản, anh giả vờ buông xuôi
 
 3
-00:00:06,300 --> 00:00:10,000
-Em ơi dừng lại khi nắng đã phai
+00:00:06,000 --> 00:00:08,550
+愿你可以遇见
+Chúc cho em có thể gặp được
 
 4
-00:00:10,100 --> 00:00:13,450
-Dừng lại khi em bước sai
+00:00:08,650 --> 00:00:11,900
+更好的他
+Một người tốt hơn anh
 
 5
-00:00:13,550 --> 00:00:16,900
-Dừng lại khi chẳng có ai
+00:00:12,050 --> 00:00:15,050
+就像浪花吻不到晚霞
+Giống như ngọn sóng chẳng thể hôn lên ráng chiều
 
 6
-00:00:17,000 --> 00:00:20,400
-Biết em vẫn đang tồn tại
+00:00:15,150 --> 00:00:17,950
+我已经无力挣扎
+Anh đã chẳng còn sức để vùng vẫy nữa
 
 7
-00:00:20,500 --> 00:00:24,000
-Em ơi đừng làm lệ vương khóe mi
+00:00:18,050 --> 00:00:21,100
+从前我们彼此偏爱啊
+Trước kia đôi ta từng thiên vị nhau biết mấy
 
 8
-00:00:24,100 --> 00:00:27,300
-Đừng làm thân xác úa si
+00:00:21,150 --> 00:00:24,200
+后来只剩下偏差
+Sau này lại chỉ còn toàn những lệch pha
 
 9
-00:00:27,400 --> 00:00:30,300
-Tình tàn xin cất bước đi
+00:00:24,300 --> 00:00:27,300
+就像野花触不到月牙
+Giống như hoa dại chẳng thể chạm tới vầng trăng khuyết
 
 10
-00:00:30,400 --> 00:00:32,900
-Chớ lưu luyến thêm làm gì
+00:00:27,400 --> 00:00:30,300
+只能被晚风折下
+Chỉ đành để ngọn gió đêm bẻ gãy
+
+11
+00:00:30,400 --> 00:00:33,400
+白鸽乌鸦相爱的戏码
+Vở kịch bồ câu trắng và quạ đen yêu nhau
+
+12
+00:00:33,500 --> 00:00:36,700
+只会出现在童话
+Chỉ có thể xuất hiện trong cổ tích mà thôi

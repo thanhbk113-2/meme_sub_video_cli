@@ -89,7 +89,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn-danger { background: #b91c1c; color: #fff; }
 .btn-danger:hover:not(:disabled) { background: #991b1b; }
 
-.cmd-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cmd-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; position: sticky; bottom: 0; z-index: 30; }
 .cmd-details { flex: 1 1 320px; min-width: 0; }
 .cmd-details summary { cursor: pointer; color: var(--muted); font-size: 0.82rem; font-weight: 600; padding-block: 13px; }
 .cmd-details code { display: block; margin-top: 6px; padding: 8px 10px; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -138,6 +138,7 @@ video { width: 100%; max-height: 480px; background: #000; border-radius: 8px; ma
 .frame-stage img, .frame-stage video { display: block; max-width: 100%; max-height: 440px; width: auto; height: auto; pointer-events: none; margin: 0; border-radius: 0; }
 .input-row input[type="range"] { flex: 1; min-width: 90px; }
 .drag-box { position: absolute; border: 2px dashed #38bdf8; background: rgba(56, 189, 248, 0.16); cursor: move; box-sizing: border-box; }
+.drag-box:focus-visible, .bubble-box:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .drag-box.logo-mode { border-color: #f59e0b; background: rgba(245, 158, 11, 0.16); }
 .drag-label { position: absolute; top: -22px; left: 0; background: #0f172a; color: #e2e8f0; padding: 1px 6px; border-radius: 4px; font-size: 0.72rem; white-space: nowrap; pointer-events: none; border: 1px solid var(--border); }
 .handle { position: absolute; width: 12px; height: 12px; background: #38bdf8; border: 2px solid #0f172a; border-radius: 2px; }

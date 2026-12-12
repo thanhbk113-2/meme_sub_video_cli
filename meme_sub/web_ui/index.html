@@ -29,7 +29,7 @@
         </button>
         <button type="button" class="preset-btn" data-preset="3">
           <strong>3. File & Thư mục riêng</strong>
-          <span>--video --dich --out-dir</span>
+          <span>--video --dich --out-dir · 1:1</span>
         </button>
         <button type="button" class="preset-btn" data-preset="4">
           <strong>4. Preview 5 khung</strong>
@@ -358,7 +358,7 @@
         <div id="frame-stage" class="frame-stage hidden">
           <video id="frame-video" preload="metadata" playsinline></video>
           <div id="bubbles-layer" class="bubbles-layer hidden"></div>
-          <div id="drag-box" class="drag-box hidden">
+          <div id="drag-box" class="drag-box hidden" role="group" tabindex="0" aria-label="Vùng xóa">
             <span id="drag-label" class="drag-label"></span>
             <div class="handle nw" data-h="nw"></div>
             <div class="handle ne" data-h="ne"></div>
@@ -398,19 +398,6 @@
       <pre id="preflight-summary" role="status" aria-live="polite" style="white-space: pre-wrap; overflow-wrap: anywhere;">Chưa kiểm tra đầu vào. Kiểm tra chỉ đọc file đã lưu, không bảo đảm bố cục hoặc đồng bộ âm thanh.</pre>
     </section>
 
-    <section class="card cmd-bar">
-      <div class="bar-progress" aria-hidden="true"><div class="bar-progress-fill"></div></div>
-      <details class="cmd-details">
-        <summary>Lệnh CLI</summary>
-        <code id="cmd-preview">python -m meme_sub.cli</code>
-      </details>
-      <span id="bar-status" class="bar-status">Sẵn sàng</span>
-      <div class="actions actions-primary">
-        <button type="button" id="btn-run" class="btn-pri">Xuất video</button>
-        <button type="button" id="btn-stop" class="btn-danger" disabled>Dừng</button>
-      </div>
-    </section>
-
     <section class="card">
       <div class="log-head">
         <h2>5. Tiến trình & Kết quả</h2>
@@ -434,6 +421,19 @@
         <h3>Video kết quả</h3>
         <div id="output-meta" class="muted meta-line"></div>
         <video id="video-player" controls preload="metadata"></video>
+      </div>
+    </section>
+
+    <section class="card cmd-bar">
+      <div class="bar-progress" aria-hidden="true"><div class="bar-progress-fill"></div></div>
+      <details class="cmd-details">
+        <summary>Lệnh CLI</summary>
+        <code id="cmd-preview">python -m meme_sub.cli</code>
+      </details>
+      <span id="bar-status" class="bar-status">Sẵn sàng</span>
+      <div class="actions actions-primary">
+        <button type="button" id="btn-run" class="btn-pri">Xuất video</button>
+        <button type="button" id="btn-stop" class="btn-danger" disabled>Dừng</button>
       </div>
     </section>
   </div>
