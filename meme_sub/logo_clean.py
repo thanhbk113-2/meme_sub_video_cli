@@ -1,8 +1,9 @@
 """Step E: Detect and remove static semi-transparent corner overlays (Bilibili logo/channel)."""
+import json
 import os
 import cv2
 import numpy as np
-from .probe import read_frame, show_progress
+from .probe import FRAME_BIN, FRAME_META, invalidate_frame_cache, read_frame, show_progress
 
 
 def _grad(g: np.ndarray) -> np.ndarray:
@@ -23,11 +24,18 @@ def _scene_stats(frames_dir: str, a: int, b: int, k: int = 50) -> tuple[np.ndarr
     return np.median(G, 0), np.median(frames, 0).astype(np.uint8)
 
 
-def detect_logo_box(frames_dir: str, scenes: list[tuple[int, int]], grad_thr: float = 12.0) -> tuple[int, int, int, int] | None:
+def detect_logo_box(
+    frames_dir: str,
+    scenes: list[tuple[int, int]],
+    grad_thr: float = 12.0,
+    stats_out: list | None = None,
+) -> tuple[int, int, int, int] | None:
     """Scan 4 corners for a static semi-transparent white/gray overlay matching across scenes."""
     if len(scenes) < 2:
         return None
     stats = [_scene_stats(frames_dir, s, e) for s, e in scenes]
+    if stats_out is not None:
+        stats_out.extend(stats)
     inter = np.min([g for g, _ in stats], 0)
     H, W = inter.shape
 
@@ -88,11 +96,13 @@ def clean_logo_dir(
     grad_thr: float = 12.0,
     tophat_thr: float = 30.0,
     smooth_thr: float = 8.0,
+    stats: list[tuple[np.ndarray, np.ndarray]] | None = None,
 ) -> dict:
-    """Clean static logo inside box across all frames and write cleaned PNGs to dst_dir."""
+    """Clean static logo inside box across all frames and write cleaned frames.bgr (or PNGs) to dst_dir."""
     os.makedirs(dst_dir, exist_ok=True)
     x0, y0, x1, y1 = box
-    stats = [_scene_stats(src_dir, s, e) for s, e in scenes]
+    if stats is None:
+        stats = [_scene_stats(src_dir, s, e) for s, e in scenes]
     H, W = stats[0][0].shape
     box_mask = np.zeros((H, W), bool)
     box_mask[y0:y1, x0:x1] = True
@@ -125,15 +135,25 @@ def clean_logo_dir(
             continue
 
         if smooth or inter is None:
-            Mf = M.astype(np.float32)
-            T = Mf.copy()
-            for x in range(W):
-                ys = np.where(m[:, x] > 0)[0]
+            mys, mxs = np.where(m > 0)
+            my0, my1 = int(mys.min()), int(mys.max()) + 1
+            mx0, mx1 = int(mxs.min()), int(mxs.max()) + 1
+            by0, by1 = max(0, my0 - 8), min(H, my1 + 8)
+            bx0, bx1 = max(0, mx0 - 8), min(W, mx1 + 8)
+            T_sub = M[by0:by1, bx0:bx1].astype(np.float32)
+            for x in range(mx0, mx1):
+                ys = np.where(m[my0:my1, x] > 0)[0]
                 if len(ys) == 0:
                     continue
-                yt, yb = int(ys.min()), int(ys.max())
-                T[yt:yb + 1, x] = Mf[max(0, yt - 7):max(1, yt - 1), x].mean(0)
-            fill = np.where(m[..., None] > 0, cv2.GaussianBlur(T, (0, 0), 1.5), Mf)
+                yt, yb = my0 + int(ys.min()), my0 + int(ys.max())
+                T_sub[yt - by0:yb + 1 - by0, x - bx0] = M[max(0, yt - 7):max(1, yt - 1), x].mean(0)
+            fill_blur = cv2.GaussianBlur(T_sub, (0, 0), 1.5)
+            fill = M.astype(np.float32)
+            fill[my0:my1, mx0:mx1] = np.where(
+                m[my0:my1, mx0:mx1, None] > 0,
+                fill_blur[my0 - by0:my1 - by0, mx0 - bx0:mx1 - bx0],
+                fill[my0:my1, mx0:mx1],
+            )
         else:
             crop = M[cy0:cy1, cx0:cx1].copy()
             mc = m[cy0:cy1, cx0:cx1]
@@ -155,52 +175,84 @@ def clean_logo_dir(
     dyn_frames = 0
     total_frames = sum(e - s + 1 for s, e in scenes)
     done_frames = 0
-    for k, (s, e) in enumerate(scenes):
-        m = masks[k]
-        has_m = bool(m.any())
-        ring = (cv2.dilate(m, ring_k) & (1 - m)) > 0 if has_m else None
-        if ring is not None and ring.any():
-            rys, rxs = np.where(ring)
-            ry0, ry1 = int(rys.min()), int(rys.max()) + 1
-            rx0, rx1 = int(rxs.min()), int(rxs.max()) + 1
-            ring_sub = ring[ry0:ry1, rx0:rx1]
-            ref_ring = stats[k][1][ry0:ry1, rx0:rx1].astype(np.float32)
-        else:
-            ring_sub = None
-        if has_m:
-            soft = np.clip(_lp(m, 3), 0, 1)
-            sys_, sxs = np.where(soft > 0)
-            sy0, sy1 = int(sys_.min()), int(sys_.max()) + 1
-            sx0, sx1 = int(sxs.min()), int(sxs.max()) + 1
-            soft_sub = soft[sy0:sy1, sx0:sx1, None]
-            fill_sub = fills[k][sy0:sy1, sx0:sx1]
-            iy0, iy1 = max(0, sy0 - 24), min(H, sy1 + 24)
-            ix0, ix1 = max(0, sx0 - 24), min(W, sx1 + 24)
-            m_inp = m[iy0:iy1, ix0:ix1] * 255
-        for i in range(s, e + 1):
-            fr = read_frame(src_dir, i)
-            if not has_m:
-                cv2.imwrite(os.path.join(dst_dir, f"{i:06d}.png"), fr)
+    is_seq = bool(scenes) and scenes[0][0] == 1 and all(scenes[j][0] == scenes[j - 1][1] + 1 for j in range(1, len(scenes)))
+    raw_path = os.path.join(dst_dir, FRAME_BIN)
+    meta_path = os.path.join(dst_dir, FRAME_META)
+    if is_seq:
+        invalidate_frame_cache(dst_dir)
+        if os.path.isfile(meta_path):
+            os.remove(meta_path)
+    raw_f = open(raw_path, "wb") if is_seq else None
+    try:
+        for k, (s, e) in enumerate(scenes):
+            m = masks[k]
+            has_m = bool(m.any())
+            ring = (cv2.dilate(m, ring_k) & (1 - m)) > 0 if has_m else None
+            if ring is not None and ring.any():
+                rys, rxs = np.where(ring)
+                ry0, ry1 = int(rys.min()), int(rys.max()) + 1
+                rx0, rx1 = int(rxs.min()), int(rxs.max()) + 1
+                ring_sub = ring[ry0:ry1, rx0:rx1]
+                ref_ring = stats[k][1][ry0:ry1, rx0:rx1].astype(np.float32)
+            else:
+                ring_sub = None
+            if has_m:
+                soft = np.clip(_lp(m, 3), 0, 1)
+                sys_, sxs = np.where(soft > 0)
+                sy0, sy1 = int(sys_.min()), int(sys_.max()) + 1
+                sx0, sx1 = int(sxs.min()), int(sxs.max()) + 1
+                soft_sub = soft[sy0:sy1, sx0:sx1, None]
+                fill_sub = fills[k][sy0:sy1, sx0:sx1]
+                iy0, iy1 = max(0, sy0 - 24), min(H, sy1 + 24)
+                ix0, ix1 = max(0, sx0 - 24), min(W, sx1 + 24)
+                m_inp = m[iy0:iy1, ix0:ix1] * 255
+            for i in range(s, e + 1):
+                fr = read_frame(src_dir, i)
+                if not has_m:
+                    out = fr
+                else:
+                    if ring_sub is not None and float(np.abs(fr[ry0:ry1, rx0:rx1].astype(np.float32) - ref_ring).mean(2)[ring_sub].mean()) > 4.0:
+                        inp = cv2.inpaint(fr[iy0:iy1, ix0:ix1], m_inp, 4, cv2.INPAINT_TELEA)
+                        f_sub = inp[sy0 - iy0:sy1 - iy0, sx0 - ix0:sx1 - ix0].astype(np.float32)
+                        dyn_frames += 1
+                    else:
+                        f_sub = fill_sub
+                    f_sub = f_sub + np.random.default_rng(i).normal(0, 1.2, f_sub.shape).astype(np.float32)
+                    out = fr.copy()
+                    fr_sub = fr[sy0:sy1, sx0:sx1].astype(np.float32)
+                    out[sy0:sy1, sx0:sx1] = np.clip(fr_sub * (1.0 - soft_sub) + f_sub * soft_sub, 0, 255).astype(np.uint8)
+                if raw_f is not None:
+                    raw_f.write(np.ascontiguousarray(out).data)
+                else:
+                    cv2.imwrite(os.path.join(dst_dir, f"{i:06d}.png"), out)
                 done_frames += 1
                 show_progress("  Step E", done_frames, total_frames)
-                continue
-            if ring_sub is not None and float(np.abs(fr[ry0:ry1, rx0:rx1].astype(np.float32) - ref_ring).mean(2)[ring_sub].mean()) > 4.0:
-                inp = cv2.inpaint(fr[iy0:iy1, ix0:ix1], m_inp, 4, cv2.INPAINT_TELEA)
-                f_sub = inp[sy0 - iy0:sy1 - iy0, sx0 - ix0:sx1 - ix0].astype(np.float32)
-                dyn_frames += 1
-            else:
-                f_sub = fill_sub
-            f_sub = f_sub + np.random.default_rng(i).normal(0, 1.2, f_sub.shape).astype(np.float32)
-            out = fr.copy()
-            fr_sub = fr[sy0:sy1, sx0:sx1].astype(np.float32)
-            out[sy0:sy1, sx0:sx1] = np.clip(fr_sub * (1.0 - soft_sub) + f_sub * soft_sub, 0, 255).astype(np.uint8)
-            cv2.imwrite(os.path.join(dst_dir, f"{i:06d}.png"), out)
-            done_frames += 1
-            show_progress("  Step E", done_frames, total_frames)
+    except Exception:
+        if raw_f is not None:
+            raw_f.close()
+            raw_f = None
+            if os.path.isfile(raw_path):
+                os.remove(raw_path)
+        raise
+    finally:
+        if raw_f is not None:
+            raw_f.close()
+    if is_seq:
+        with open(meta_path, "w", encoding="utf-8") as f:
+            json.dump({"n": total_frames, "w": W, "h": H}, f)
 
     before_edges = int(((inter > grad_thr) & box_mask).sum()) if inter is not None else 0
     after_edges = 0
-    if inter is not None:
-        outs = [_scene_stats(dst_dir, s, e)[0] for s, e in scenes]
-        after_edges = int(((np.min(outs, 0) > grad_thr) & box_mask).sum())
+    if inter is not None and y1 > y0 and x1 > x0:
+        gy1, gx1 = min(H, y1 + 1), min(W, x1 + 1)
+        bh, bw = y1 - y0, x1 - x0
+        outs = []
+        for s, e in scenes:
+            ids = np.linspace(s, e, min(50, e - s + 1)).astype(int)
+            gs = [
+                _grad(cv2.cvtColor(read_frame(dst_dir, int(i))[y0:gy1, x0:gx1], cv2.COLOR_BGR2GRAY).astype(np.float32))[:bh, :bw]
+                for i in ids
+            ]
+            outs.append(np.median(gs, 0))
+        after_edges = int((np.min(outs, 0) > grad_thr).sum())
     return {"dynamic_frames": dyn_frames, "edges_before": before_edges, "edges_after": after_edges}

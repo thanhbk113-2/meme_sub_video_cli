@@ -872,9 +872,60 @@ def test_clean_logo_dir_crops_static_and_dynamic_frames(tmp_path):
         cv2.imwrite(str(src / f"{i:06d}.png"), im)
 
     scenes = [(1, 3), (4, 6)]
-    box = detect_logo_box(str(src), scenes) or (235, 0, 319, 30)
-    stats = clean_logo_dir(str(src), str(dst), scenes, box)
+    logo_stats: list = []
+    box = detect_logo_box(str(src), scenes, stats_out=logo_stats) or (235, 0, 319, 30)
+    stats = clean_logo_dir(str(src), str(dst), scenes, box, stats=logo_stats or None)
+    assert (dst / "frames.bgr").is_file() and (dst / "frames.json").is_file()
     assert stats["dynamic_frames"] >= 1
     assert stats["edges_after"] <= stats["edges_before"]
     out1 = read_frame(str(dst), 1)
     assert np.array_equal(out1[100:, :100], np.full((80, 100, 3), 80, dtype=np.uint8))
+
+
+def test_step_d_1x1_large_sigma_downscale_blur_clean():
+    fg = np.full((720, 960, 3), 100, dtype=np.uint8)
+    clean = np.full((720, 960, 3), 100, dtype=np.uint8)
+    clean[10:65, 60:900] = (0, 220, 255)
+    out = apply_1x1_canvas(fg, clean, "blur_clean", "very_strong", 960, 1.0)
+    assert out.shape == (960, 960, 3)
+    top_band = out[0:100, :, :]
+    assert abs(int(top_band[:, :, 2].mean()) - int(top_band[:, :, 0].mean())) < 5
+
+
+def test_split_scenes_and_subsegments_on_memmap(tmp_path):
+    import json
+    from meme_sub.probe import FRAME_BIN, FRAME_META, split_scenes, split_subsegments
+
+    fdir = tmp_path / "raw"
+    fdir.mkdir()
+    H, W = 720, 960
+    arr = np.full((28, H, W, 3), 40, dtype=np.uint8)
+    arr[18:, :, :] = 200  # scene cut at frame 19
+    arr[0:9, 250:450, 300:600] = 240  # intra-scene change at frame 10 (>= 8 frames from start)
+    arr.tofile(str(fdir / FRAME_BIN))
+    (fdir / FRAME_META).write_text(json.dumps({"n": 28, "w": W, "h": H}), encoding="utf-8")
+    scenes = split_scenes(str(fdir), 28)
+    assert scenes == [(1, 18), (19, 28)]
+    subs = split_subsegments(str(fdir), scenes, H, spike_thr=5.0)
+    assert any(s == 1 and e == 9 for s, e, si in subs if si == 0)
+
+
+def test_clean_logo_dir_smooth_branch_crops_columns(tmp_path):
+    import cv2
+    from meme_sub.logo_clean import clean_logo_dir
+    from meme_sub.probe import read_frame
+
+    src = tmp_path / "src"
+    dst = tmp_path / "dst"
+    src.mkdir()
+    H, W = 180, 320
+    for i in range(1, 5):
+        im = np.full((H, W, 3), 90, dtype=np.uint8)
+        cv2.putText(im, "BILI", (245, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (235, 235, 235), 2)
+        cv2.imwrite(str(src / f"{i:06d}.png"), im)
+    stats = clean_logo_dir(str(src), str(dst), [(1, 2), (3, 4)], (235, 0, 319, 30), smooth_thr=999.0)
+    assert stats["edges_after"] == 0
+    out = read_frame(str(dst), 1)
+    assert np.array_equal(out[:, :100], np.full((H, 100, 3), 90, dtype=np.uint8))
+
+

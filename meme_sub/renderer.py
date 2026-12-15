@@ -239,13 +239,25 @@ def apply_1x1_canvas(
             src[0:tcut, :] = src[2 * tcut - 1:tcut - 1:-1, :]
 
     cov = max(S / W, S / H)
-    cw, ch = int(round(W * cov)), int(round(H * cov))
-    scaled = cv2.resize(src, (cw, ch), interpolation=cv2.INTER_CUBIC)
-    cx0, cy0 = (cw - S) // 2, (ch - S) // 2
-    bg = scaled[cy0:cy0 + S, cx0:cx0 + S]
     sigma_960, bright = BLUR_PRESETS[blur_level]
     sigma = sigma_960 * (S / 960.0)
-    bg_blur = cv2.GaussianBlur(bg, (0, 0), sigma)
-    canvas = np.clip(bg_blur.astype(np.float32) + bright * 255.0, 0, 255).astype(np.uint8)
+    bs = max(64, int(round(S / (sigma / 4.0)))) if sigma > 6.0 else S
+    if sigma > 6.0 and bs < S:
+        # Blur at reduced resolution (sigma_small >= ~4) instead of running a huge full-res kernel.
+        crop_w = min(W, max(1, int(round(S / cov))))
+        crop_h = min(H, max(1, int(round(S / cov))))
+        sx0, sy0 = (W - crop_w) // 2, (H - crop_h) // 2
+        src_crop = src[sy0:sy0 + crop_h, sx0:sx0 + crop_w]
+        interp = cv2.INTER_AREA if bs < min(crop_w, crop_h) else cv2.INTER_LINEAR
+        bg_small = cv2.resize(src_crop, (bs, bs), interpolation=interp)
+        bg_small = cv2.GaussianBlur(bg_small, (0, 0), sigma * (bs / S))
+        bg_blur = cv2.resize(bg_small, (S, S), interpolation=cv2.INTER_LINEAR)
+    else:
+        cw, ch = int(round(W * cov)), int(round(H * cov))
+        scaled = cv2.resize(src, (cw, ch), interpolation=cv2.INTER_CUBIC)
+        cx0, cy0 = (cw - S) // 2, (ch - S) // 2
+        bg_blur = cv2.GaussianBlur(scaled[cy0:cy0 + S, cx0:cx0 + S], (0, 0), sigma)
+    lut = np.clip(np.arange(256, dtype=np.float32) + bright * 255.0, 0, 255).astype(np.uint8)
+    canvas = lut[bg_blur]
     canvas[oy:oy + fh, ox:ox + fw] = fg_rs
     return canvas

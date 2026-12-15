@@ -242,15 +242,16 @@ def _extract_boxes(
     allow_red: bool = False,
     min_yellow_aspect: float = 0.8,
 ) -> list[tuple[int, int, int, int]]:
-    W = imgs[0].shape[1]
+    H_full, W = imgs[0].shape[:2]
     ms = []
     k9 = max(5, int(round(9 * s_scale)) | 1)
+    k_dark = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k9, k9))
     for im in imgs:
         sub = im[ymin:ymax, :]
-        B, G, R = sub[:, :, 0].astype(int), sub[:, :, 1].astype(int), sub[:, :, 2].astype(int)
+        B, G, R = sub[:, :, 0].astype(np.int16), sub[:, :, 1].astype(np.int16), sub[:, :, 2].astype(np.int16)
         # Compression lifts black outlines into gray on both subtitles and labels.
         dark = (B < 65) & (G < 65) & (R < 65)
-        near_dark = cv2.dilate(dark.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k9, k9))) > 0
+        near_dark = cv2.dilate(dark.astype(np.uint8), k_dark) > 0
         if is_yellow:
             # Reject orange costume trim that otherwise forms nested false label boxes.
             color = (R > 175) & (G > 140) & (B < 95) & (R - G < 45)
@@ -258,109 +259,112 @@ def _extract_boxes(
                 color = color | ((R > 165) & (G < 95) & (B < 95))
         else:
             color = (R > 220) & (G > 220) & (B > 220)
-        fg = color & near_dark
-        ms.append(fg)
-    # Keep dialogue when animation obscures a minority of the sampled frames.
-    stable = np.mean(ms, axis=0) > (0.75 if is_yellow else 0.6)
-    # Yellow labels and white dialogues need tighter horizontal join so adjacent speakers stay separate.
+        ms.append(color & near_dark)
+
     dx = max(4, int(round(16 * s_scale))) if is_yellow else max(8, int(round(14 * s_scale)))
     dy = max(8, int(round(13 * s_scale)))
-    dil = cv2.dilate(stable.astype(np.uint8) * 255, cv2.getStructuringElement(cv2.MORPH_RECT, (dx, dy)))
-    num, _, st, _ = cv2.connectedComponentsWithStats(dil)
-    out = []
+    k_join = cv2.getStructuringElement(cv2.MORPH_RECT, (dx, dy))
     min_px = int(40 * s_scale * s_scale)
     min_w = int(20 * s_scale)
     min_h = int(12 * s_scale)
     pad = max(2, int(round(3 * s_scale)))
-    for k in range(1, num):
-        x, y, w, h, _ = st[k]
-        ys, xs = np.where(stable[y:y + h, x:x + w])
-        if len(ys) < min_px:
-            continue
-        tw = max(1, int(xs.max() - xs.min()) + 1)
-        th = max(1, int(ys.max() - ys.min()) + 1)
-        if (not allow_red) and (len(ys) / (tw * th)) < (0.08 if is_yellow else (0.09 if tw >= 1.5 * th else 0.11)):
-            continue
-        x0 = max(0, int(x + xs.min()) - pad)
-        y0 = max(0, int(y + ys.min()) - pad) + ymin
-        x1 = min(W - 1, int(x + xs.max()) + pad)
-        y1 = min(imgs[0].shape[0] - 1, int(y + ys.max()) + pad) + ymin
-        if is_yellow and (
-            (x1 - x0) < (min_w if allow_red else max(min_w, int(min_yellow_aspect * (y1 - y0))))
-            or (y1 - y0) < min_h
-        ):
-            continue
+
+    def _from_mask(stable: np.ndarray) -> list[tuple[int, int, int, int]]:
+        # Yellow labels and white dialogues need tighter horizontal join so adjacent speakers stay separate.
+        dil = cv2.dilate(stable.astype(np.uint8) * 255, k_join)
+        num, _, st, _ = cv2.connectedComponentsWithStats(dil)
+        out = []
+        for k in range(1, num):
+            x, y, w, h, _ = st[k]
+            ys, xs = np.where(stable[y:y + h, x:x + w])
+            if len(ys) < min_px:
+                continue
+            tw = max(1, int(xs.max() - xs.min()) + 1)
+            th = max(1, int(ys.max() - ys.min()) + 1)
+            if (not allow_red) and (len(ys) / (tw * th)) < (0.08 if is_yellow else (0.09 if tw >= 1.5 * th else 0.11)):
+                continue
+            x0 = max(0, int(x + xs.min()) - pad)
+            y0 = max(0, int(y + ys.min()) - pad) + ymin
+            x1 = min(W - 1, int(x + xs.max()) + pad)
+            y1 = min(H_full - 1, int(y + ys.max()) + pad) + ymin
+            if is_yellow and (
+                (x1 - x0) < (min_w if allow_red else max(min_w, int(min_yellow_aspect * (y1 - y0))))
+                or (y1 - y0) < min_h
+            ):
+                continue
+            if not is_yellow:
+                # Reject horizontal window blinds / smooth bright wall surfaces at edges.
+                bw, bh = x1 - x0, y1 - y0
+                is_tall_band = bh > max(26, int(round(52 * s_scale)))
+                is_edge_band = (x0 <= 3 or x1 >= W - 4) and bw > max(40, int(round(80 * s_scale))) and bh >= min_h
+                if is_tall_band or is_edge_band:
+                    patch = stable[max(0, y0 - ymin):max(1, y1 - ymin + 1), x0:x1 + 1]
+                    row_has = patch.any(axis=1)
+                    if patch.shape[1] >= 2 and row_has.any():
+                        row_trans = np.abs(np.diff(patch[row_has].astype(np.int8), axis=1)).sum(axis=1)
+                        if float(np.median(row_trans)) < (8.0 if is_tall_band else 6.0):
+                            continue
+            out.append((x0, y0, x1, y1))
         if not is_yellow:
-            # Reject horizontal window blinds / smooth bright wall surfaces at edges.
-            bw, bh = x1 - x0, y1 - y0
-            is_tall_band = bh > max(26, int(round(52 * s_scale)))
-            is_edge_band = (x0 <= 3 or x1 >= W - 4) and bw > max(40, int(round(80 * s_scale))) and bh >= min_h
-            if is_tall_band or is_edge_band:
-                patch = stable[max(0, y0 - ymin):max(1, y1 - ymin + 1), x0:x1 + 1]
-                row_has = patch.any(axis=1)
-                if patch.shape[1] >= 2 and row_has.any():
-                    row_trans = np.abs(np.diff(patch[row_has].astype(np.int8), axis=1)).sum(axis=1)
-                    if float(np.median(row_trans)) < (8.0 if is_tall_band else 6.0):
-                        continue
-        out.append((x0, y0, x1, y1))
-    if not is_yellow:
-        # Join spaced punctuation and detached glyphs without merging two separate speaker boxes.
-        wide_gap = max(2, int(round(8 * s_scale)))
-        frag_gap = max(6, int(round(22 * s_scale)))
-        comma_gap = max(10, int(round(35 * s_scale)))
-        frag_w = max(20, int(round(44 * s_scale)))
-        merged = []
-        for box in sorted(out):
-            x0, y0, x1, y1 = box
-            bw = x1 - x0
-            for i, (a0, b0, a1, b1) in enumerate(merged):
-                overlap_y = min(y1, b1) - max(y0, b0)
-                min_bh = min(y1 - y0, b1 - b0)
-                gap_x = x0 - a1
-                is_frag = bw <= frag_w or (a1 - a0) <= frag_w
-                if (
-                    (gap_x <= wide_gap and overlap_y >= 0.5 * min_bh)
-                    or (is_frag and gap_x <= frag_gap and overlap_y >= 0.5 * min_bh)
-                    or (
-                        gap_x <= comma_gap and overlap_y >= 0.75 * min_bh
-                        and (bw <= int(18 * s_scale) or _ends_with_low_punct(stable, merged[i], ymin, s_scale))
-                    )
-                ):
-                    merged[i] = (min(x0, a0), min(y0, b0), max(x1, a1), max(y1, b1))
-                    break
-            else:
-                merged.append(box)
-        # Apply size and stroke-density limits after joining narrow punctuation to its sentence.
-        min_dlg_w = max(16, int(28 * s_scale))
-        min_dlg_h = max(12, int(22 * s_scale))
-        min_px_after = max(20, int(120 * s_scale * s_scale))
-        narrow_w = int(140 * s_scale)
-        filtered = []
-        for b in merged:
-            bw, bh = b[2] - b[0], b[3] - b[1]
-            if bw < max(min_dlg_w, int(0.8 * bh)) or bh < min_dlg_h:
-                continue
-            patch = stable[max(0, b[1] - ymin):max(1, b[3] - ymin + 1), b[0]:b[2] + 1]
-            if int(patch.sum()) < min_px_after:
-                continue
-            if bw < narrow_w:
-                row_has = patch.any(axis=1)
-                if patch.shape[1] >= 2 and row_has.any():
-                    row_trans = np.abs(np.diff(patch[row_has].astype(np.int8), axis=1)).sum(axis=1)
-                    if float(np.median(row_trans)) <= 3.0:
-                        continue
-            filtered.append(b)
-        out = filtered
+            # Join spaced punctuation and detached glyphs without merging two separate speaker boxes.
+            wide_gap = max(2, int(round(8 * s_scale)))
+            frag_gap = max(6, int(round(22 * s_scale)))
+            comma_gap = max(10, int(round(35 * s_scale)))
+            frag_w = max(20, int(round(44 * s_scale)))
+            merged = []
+            for box in sorted(out):
+                x0, y0, x1, y1 = box
+                bw = x1 - x0
+                for i, (a0, b0, a1, b1) in enumerate(merged):
+                    overlap_y = min(y1, b1) - max(y0, b0)
+                    min_bh = min(y1 - y0, b1 - b0)
+                    gap_x = x0 - a1
+                    is_frag = bw <= frag_w or (a1 - a0) <= frag_w
+                    if (
+                        (gap_x <= wide_gap and overlap_y >= 0.5 * min_bh)
+                        or (is_frag and gap_x <= frag_gap and overlap_y >= 0.5 * min_bh)
+                        or (
+                            gap_x <= comma_gap and overlap_y >= 0.75 * min_bh
+                            and (bw <= int(18 * s_scale) or _ends_with_low_punct(stable, merged[i], ymin, s_scale))
+                        )
+                    ):
+                        merged[i] = (min(x0, a0), min(y0, b0), max(x1, a1), max(y1, b1))
+                        break
+                else:
+                    merged.append(box)
+            # Apply size and stroke-density limits after joining narrow punctuation to its sentence.
+            min_dlg_w = max(16, int(28 * s_scale))
+            min_dlg_h = max(12, int(22 * s_scale))
+            min_px_after = max(20, int(120 * s_scale * s_scale))
+            narrow_w = int(140 * s_scale)
+            filtered = []
+            for b in merged:
+                bw, bh = b[2] - b[0], b[3] - b[1]
+                if bw < max(min_dlg_w, int(0.8 * bh)) or bh < min_dlg_h:
+                    continue
+                patch = stable[max(0, b[1] - ymin):max(1, b[3] - ymin + 1), b[0]:b[2] + 1]
+                if int(patch.sum()) < min_px_after:
+                    continue
+                if bw < narrow_w:
+                    row_has = patch.any(axis=1)
+                    if patch.shape[1] >= 2 and row_has.any():
+                        row_trans = np.abs(np.diff(patch[row_has].astype(np.int8), axis=1)).sum(axis=1)
+                        if float(np.median(row_trans)) <= 3.0:
+                            continue
+                filtered.append(b)
+            out = filtered
+        return out
+
+    # Keep dialogue when animation obscures a minority of the sampled frames.
+    stable = ms[0] if len(ms) == 1 else (np.mean(ms, axis=0) > (0.75 if is_yellow else 0.6))
+    out = _from_mask(stable)
     if len(imgs) >= 3:
         # Recover sliding or shaking boxes present in >60% of sampled frames.
         tracks: list[list[tuple[int, int, int, int]]] = []
         max_shift = max(24, int(round(80 * s_scale)))
-        for im in imgs:
+        for fg in ms:
             used = set()
-            fb_list = _extract_boxes(
-                [im], ymin, ymax, is_yellow, s_scale,
-                allow_red=allow_red, min_yellow_aspect=min_yellow_aspect,
-            )
+            fb_list = _from_mask(fg)
             if is_yellow:
                 fb_list = _merge_yellow_fragments(fb_list, s_scale)
             for fb in fb_list:
@@ -809,13 +813,30 @@ def track_moving_bubbles(
     move_thr = max(5, int(round(8 * s_scale)))
     req_pad = max(3, int(round(6 * s_scale)))
     fcache: dict[int, np.ndarray] = {}
+    roi_cache: dict[tuple[int, bool, int, int, int, int], list[tuple[int, int, int, int]]] = {}
+    pad_x = max(48, int(round(160 * s_scale)))
+    pad_y = max(24, int(round(60 * s_scale)))
 
     def _get(fi: int) -> np.ndarray:
         im = fcache.get(fi)
         if im is None:
+            if len(fcache) >= 32:
+                fcache.pop(next(iter(fcache)))
             im = read_frame(frames_dir, fi)
             fcache[fi] = im
         return im
+
+    def _roi_boxes(fi: int, center_box: tuple[int, int, int, int], is_yellow: bool, band: tuple[int, int]) -> list[tuple[int, int, int, int]]:
+        cx0 = max(0, center_box[0] - pad_x)
+        cx1 = min(W, center_box[2] + pad_x)
+        cy0 = max(band[0], center_box[1] - pad_y)
+        cy1 = min(band[1], center_box[3] + pad_y)
+        key = (fi, is_yellow, cx0, cy0, cx1, cy1)
+        cached = roi_cache.get(key)
+        if cached is None:
+            cached = _detect_roi_boxes(_get(fi), center_box, is_yellow, W, s_scale, band[0], band[1])
+            roi_cache[key] = cached
+        return cached
 
     probe_idx = sorted(
         set(range(min(n, 6)))
@@ -830,21 +851,21 @@ def track_moving_bubbles(
         if kind == "dialog":
             is_yellow, band = False, (int(180 * s_scale), int(575 * s_scale))
         else:
+            y_band = (int(160 * s_scale), int(715 * s_scale))
             is_yellow = any(
                 _match_tracked_box(
-                    _detect_roi_boxes(_get(orig_frames[k]), orig_box, True, W, s_scale, int(160 * s_scale), int(715 * s_scale)),
+                    _roi_boxes(orig_frames[k], orig_box, True, y_band),
                     orig_box, orig_box, W, s_scale,
                 ) is not None
                 for k in (n // 2, n // 4, (3 * n) // 4)
             )
-            band = (int(160 if is_yellow else 565) * s_scale, int(715 * s_scale))
-            band = (int(band[0]), int(band[1]))
+            band = (int((160 if is_yellow else 565) * s_scale), int(715 * s_scale))
 
         # Probe edges + sparse interior to detect movement before scanning every frame.
         anchor_pos, anchor_box, best_anchor_d = n // 2, orig_box, 1e18
         moved = False
         for pi in probe_idx:
-            cands = _detect_roi_boxes(_get(orig_frames[pi]), orig_box, is_yellow, W, s_scale, band[0], band[1])
+            cands = _roi_boxes(orig_frames[pi], orig_box, is_yellow, band)
             m = _match_tracked_box(cands, orig_box, orig_box, W, s_scale)
             if m is None:
                 continue
@@ -863,14 +884,14 @@ def track_moving_bubbles(
         seq[anchor_pos] = anchor_box
         prev = anchor_box
         for i in range(anchor_pos + 1, n):
-            cands = _detect_roi_boxes(_get(orig_frames[i]), prev, is_yellow, W, s_scale, band[0], band[1])
+            cands = _roi_boxes(orig_frames[i], prev, is_yellow, band)
             m = _match_tracked_box(cands, prev, orig_box, W, s_scale)
             if m is not None:
                 seq[i] = m
                 prev = m
         prev = anchor_box
         for i in range(anchor_pos - 1, -1, -1):
-            cands = _detect_roi_boxes(_get(orig_frames[i]), prev, is_yellow, W, s_scale, band[0], band[1])
+            cands = _roi_boxes(orig_frames[i], prev, is_yellow, band)
             m = _match_tracked_box(cands, prev, orig_box, W, s_scale)
             if m is not None:
                 seq[i] = m

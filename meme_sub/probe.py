@@ -108,6 +108,15 @@ def audio_md5(path: str) -> str:
     ]).strip()
 
 
+def invalidate_frame_cache(path_prefix: str) -> None:
+    """Drop cached frame metadata and memmap handles under `path_prefix`."""
+    ap = os.path.abspath(path_prefix)
+    for k in [k for k in _FRAME_META_CACHE if k == ap or k.startswith(ap + os.sep)]:
+        _FRAME_META_CACHE.pop(k, None)
+    for k in [k for k in _MEMMAP_CACHE if k[0] == ap or k[0].startswith(ap + os.sep)]:
+        _MEMMAP_CACHE.pop(k, None)
+
+
 def extract_frames(video_path: str, frames_dir: str, start_sec: float = 0.0) -> int:
     """Decode to one raw bgr24 file (fast memmap reads) instead of thousands of PNGs."""
     os.makedirs(frames_dir, exist_ok=True)
@@ -133,10 +142,7 @@ def extract_frames(video_path: str, frames_dir: str, start_sec: float = 0.0) -> 
             "Giải phóng dung lượng hoặc đặt TEMP/TMP sang ổ còn trống rồi khởi động lại ứng dụng."
         )
     meta_path = os.path.join(frames_dir, FRAME_META)
-    _FRAME_META_CACHE.pop(os.path.abspath(meta_path), None)
-    raw_abs = os.path.abspath(raw)
-    for k in [k for k in _MEMMAP_CACHE if k[0] == raw_abs]:
-        _MEMMAP_CACHE.pop(k, None)
+    invalidate_frame_cache(frames_dir)
     if os.path.isfile(meta_path):
         os.remove(meta_path)
     try:
@@ -238,11 +244,23 @@ def read_frame(frames_dir: str, idx: int) -> np.ndarray:
     return im
 
 
+def _frame_view(frames_dir: str, idx: int) -> np.ndarray:
+    """Return a zero-copy memmap frame view when frames.bgr exists; otherwise read PNG."""
+    raw = os.path.join(frames_dir, FRAME_BIN)
+    meta_path = os.path.join(frames_dir, FRAME_META)
+    if os.path.isfile(raw) and os.path.isfile(meta_path):
+        meta = _load_frame_meta(meta_path)
+        if idx < 1 or idx > int(meta["n"]):
+            raise FileNotFoundError(f"Missing frame {idx} in {frames_dir}")
+        return _frame_memmap(raw, meta)[idx - 1]
+    return read_frame(frames_dir, idx)
+
+
 def split_scenes(frames_dir: str, n: int, cut_thr: float = 25.0) -> list[tuple[int, int]]:
     prev, cuts = None, [1]
     for i in range(1, n + 1):
-        g = cv2.resize(cv2.cvtColor(read_frame(frames_dir, i), cv2.COLOR_BGR2GRAY), (160, 90)).astype(np.float32)
-        if prev is not None and float(np.abs(g - prev).mean()) > cut_thr:
+        g = cv2.resize(cv2.cvtColor(_frame_view(frames_dir, i), cv2.COLOR_BGR2GRAY), (160, 90))
+        if prev is not None and float(cv2.absdiff(g, prev).mean()) > cut_thr:
             cuts.append(i)
         prev = g
     cuts.append(n + 1)
@@ -258,10 +276,10 @@ def split_subsegments(frames_dir: str, scenes: list[tuple[int, int]], height: in
     subs = []
     for si, (s, e) in enumerate(scenes):
         cuts = [s]
-        prev = read_frame(frames_dir, s)[y0:y1, :].astype(np.float32)
+        prev = _frame_view(frames_dir, s)[y0:y1, :]
         for i in range(s + 1, e + 1):
-            cur = read_frame(frames_dir, i)[y0:y1, :].astype(np.float32)
-            if float(np.abs(cur - prev).mean()) > spike_thr and (i - cuts[-1]) >= 8:
+            cur = _frame_view(frames_dir, i)[y0:y1, :]
+            if float(cv2.absdiff(cur, prev).mean()) > spike_thr and (i - cuts[-1]) >= 8:
                 cuts.append(i)
             prev = cur
         cuts.append(e + 1)

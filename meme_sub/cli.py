@@ -31,6 +31,7 @@ from .probe import (
     frame_cache_dir,
     frames_ready,
     has_capcut_endcard,
+    invalidate_frame_cache,
     probe_duration,
     probe_media,
     prune_frame_cache,
@@ -224,11 +225,13 @@ def _match_step_a(
     labels_str: str | None,
     diag: list | None = None,
     diag_unmatched: list | None = None,
+    subsegments: list[tuple[int, int, int]] | None = None,
 ):
     title_cue, dialog_cues = parse_dialog_srt(dich_path)
     if trim_sec > 0:
         dialog_cues = shift_cues(dialog_cues, trim_sec)
-    subsegments = split_subsegments(src_dir, scenes, H)
+    if subsegments is None:
+        subsegments = split_subsegments(src_dir, scenes, H)
     capcut_frames = (scenes[-1][1] - scenes[-1][0] + 1) if capcut else 0
     main_n = n_frames - capcut_frames
     main_dur = main_n / fps
@@ -487,6 +490,7 @@ def analyze_step_a_for_ui(payload: dict) -> dict:
             "warning": warning,
         }
     finally:
+        invalidate_frame_cache(work)
         shutil.rmtree(work, ignore_errors=True)
 
 
@@ -520,7 +524,7 @@ def _render_frame(ctx: dict, out_i: int) -> tuple[np.ndarray, int, bool]:
         out_fr = apply_1x1_canvas(fg_bgr, clean_bgr, ctx["pad"], ctx["blur"], ctx["target_1x1"], ctx["s_scale"])
     else:
         out_fr = fg_bgr if (ctx["out_w"] == ctx["W"] and ctx["out_h"] == ctx["H"]) else cv2.resize(fg_bgr, (ctx["out_w"], ctx["out_h"]))
-    pink = count_lyric_pixels(clean_bgr, ctx["s_scale"], ctx["lyric_box"]) if ctx["has_old_pink"] else 0
+    pink = count_lyric_pixels(clean_bgr, ctx["s_scale"], ctx["lyric_box"]) if (ctx["has_old_pink"] and clean_bgr is not raw) else 0
     return out_fr, pink, used_c2
 
 
@@ -588,25 +592,28 @@ def main(argv: list[str] | None = None) -> None:
             print(f"[2/5] Bước E: bỏ qua ({reason})", flush=True)
         else:
             print("[2/5] Bước E: Dò logo góc...", flush=True)
+            logo_stats: list = []
             if args.box:
                 logo_box = tuple(args.box)
             elif "logo_box" in cached:
                 logo_box = tuple(cached["logo_box"]) if cached["logo_box"] else None
             else:
-                logo_box = detect_logo_box(raw_dir, scenes)
+                logo_box = detect_logo_box(raw_dir, scenes, stats_out=logo_stats)
             do_e = logo_box is not None
             if do_e:
                 e_dir = os.path.join(work, "clean_e")
-                e_stats = clean_logo_dir(raw_dir, e_dir, scenes, logo_box)
+                e_stats = clean_logo_dir(raw_dir, e_dir, scenes, logo_box, stats=logo_stats or None)
                 src_dir = e_dir
                 print(f"Step E: cleaned box={logo_box}, stats={e_stats}", flush=True)
             else:
                 print("Step E: không có logo Bilibili", flush=True)
             if cacheable:
-                _save_json(analysis_path, {
+                cached = {
+                    **cached,
                     "scenes": scenes, "loops": loops, "capcut": capcut,
                     "logo_box": [int(v) for v in logo_box] if logo_box else None,
-                })
+                }
+                _save_json(analysis_path, cached)
 
         # Step C: Detect & erase old lyrics (pink/blue-glow/white)
         lyric_box = tuple(args.lyric_box) if args.lyric_box else None
@@ -654,9 +661,21 @@ def main(argv: list[str] | None = None) -> None:
         match_diag: list[tuple[int, int, int, int, int]] = []
         if do_a:
             print("[4/5] Bước A/B: Khớp thoại & dàn bong bóng...", flush=True)
+            subsegments = None
+            if cacheable and src_dir == raw_dir:
+                if cached.get("subsegments_h") == H and cached.get("subsegments"):
+                    subsegments = [tuple(x) for x in cached["subsegments"]]
+                else:
+                    subsegments = split_subsegments(src_dir, scenes, H)
+                    cached = {
+                        **cached,
+                        "scenes": scenes, "loops": loops, "capcut": capcut,
+                        "subsegments": [list(x) for x in subsegments], "subsegments_h": H,
+                    }
+                    _save_json(analysis_path, cached)
             title_cue, matched = _match_step_a(
                 src_dir, H, fps, n_frames, scenes, capcut, schedule, extended,
-                inp["dich"], trim_sec, args.labels, diag=match_diag,
+                inp["dich"], trim_sec, args.labels, diag=match_diag, subsegments=subsegments,
             )
             if args.dry_run:
                 from .detector import fmt_srt_time
@@ -936,6 +955,7 @@ def main(argv: list[str] | None = None) -> None:
             if removed:
                 print(f"Cleanup: đã xóa {len(removed)} file xuất cũ của '{stem}'")
     finally:
+        invalidate_frame_cache(work)
         shutil.rmtree(work, ignore_errors=True)
 
 

@@ -26,23 +26,25 @@ def lyric_mask(
     """Detect pink-glow and blue/cyan-glow + white-core lyrics inside ROI."""
     H, W = frame.shape[:2]
     x0, y0, x1, y1 = _resolve_roi(W, H, s_scale, lyric_box)
-    roi = frame[y0:y1, :]
-    B, G, R = roi[:, :, 0].astype(int), roi[:, :, 1].astype(int), roi[:, :, 2].astype(int)
+    k15 = _odd(15 * s_scale)
+    k25 = _odd(25 * s_scale)
+    pad = (k15 // 2) + (k25 // 2)
+    sx0, sx1 = max(0, x0 - pad), min(W, x1 + pad)
+    roi = frame[y0:y1, sx0:sx1]
+    B, G, R = roi[:, :, 0].astype(np.int16), roi[:, :, 1].astype(np.int16), roi[:, :, 2].astype(np.int16)
     pink_soft = (R - G > 14) & (R > 95) & (B - G > 2)
     pink_neon = (R - G > 55) & (R > 150) & (B - G > 25)
     blue = (B - R > 25) & (B > 130) & (B - G > 5)
     white = (R > 215) & (G > 215) & (B > 215)
 
-    k15 = _odd(15 * s_scale)
-    k25 = _odd(25 * s_scale)
     near_glow = cv2.dilate((pink_soft | blue).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k15, k15))) > 0
     txt_white = white & near_glow
     near_txt = cv2.dilate(txt_white.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k25, k25))) > 0
     txt_glow = (blue | pink_soft) & near_txt
 
-    mask = pink_neon | txt_white | txt_glow
-    mask[:, :x0] = False
-    mask[:, x1:] = False
+    sub_mask = pink_neon | txt_white | txt_glow
+    mask = np.zeros((y1 - y0, W), dtype=bool)
+    mask[:, x0:x1] = sub_mask[:, x0 - sx0:x1 - sx0]
     return mask, x0, y0, x1, y1
 
 
@@ -63,7 +65,7 @@ def count_pink_pixels(
     H, W = frame.shape[:2]
     x0, y0, x1, y1 = _resolve_roi(W, H, s_scale, lyric_box)
     roi = frame[y0:y1, x0:x1]
-    B, G, R = roi[:, :, 0].astype(int), roi[:, :, 1].astype(int), roi[:, :, 2].astype(int)
+    B, G, R = roi[:, :, 0].astype(np.int16), roi[:, :, 1].astype(np.int16), roi[:, :, 2].astype(np.int16)
     return int(((R - G > 16) & (R > 100) & (B - G > 3)).sum())
 
 
@@ -79,7 +81,7 @@ def count_lyric_pixels(
 def _yellow_banner_masks(ctx: np.ndarray, s_scale: float) -> tuple[np.ndarray, np.ndarray]:
     """Detect top yellow title banner and a padded mask covering its dark/AA border."""
     h, w = ctx.shape[:2]
-    B, G, R = ctx[:, :, 0].astype(int), ctx[:, :, 1].astype(int), ctx[:, :, 2].astype(int)
+    B, G, R = ctx[:, :, 0].astype(np.int16), ctx[:, :, 1].astype(np.int16), ctx[:, :, 2].astype(np.int16)
     yel = (R > 155) & (G > 120) & (B < 115) & (R - B > 45)
     yel[min(h, int(155 * s_scale)):, :] = False
     yel_rows = yel.sum(axis=1) >= max(20, int(w * 0.12))
@@ -143,7 +145,7 @@ def _inpaint_lyrics_ctx(
 def _lyric_core_mask(roi: np.ndarray, mask: np.ndarray, s_scale: float) -> np.ndarray:
     k19 = _odd(19 * s_scale)
     dil_w = cv2.dilate(mask.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k19, k19))) > 0
-    B, G, R = roi[:, :, 0].astype(int), roi[:, :, 1].astype(int), roi[:, :, 2].astype(int)
+    B, G, R = roi[:, :, 0].astype(np.int16), roi[:, :, 1].astype(np.int16), roi[:, :, 2].astype(np.int16)
     white = (np.minimum(np.minimum(B, G), R) > 215) & dil_w
     pink_soft = (R - G > 14) & (R > 95) & (B - G > 2) & dil_w
     return mask | white | pink_soft
