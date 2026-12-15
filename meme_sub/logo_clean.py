@@ -157,24 +157,44 @@ def clean_logo_dir(
     done_frames = 0
     for k, (s, e) in enumerate(scenes):
         m = masks[k]
-        ring = (cv2.dilate(m, ring_k) & (1 - m)) > 0
-        soft = np.clip(_lp(m, 3), 0, 1)[..., None]
+        has_m = bool(m.any())
+        ring = (cv2.dilate(m, ring_k) & (1 - m)) > 0 if has_m else None
+        if ring is not None and ring.any():
+            rys, rxs = np.where(ring)
+            ry0, ry1 = int(rys.min()), int(rys.max()) + 1
+            rx0, rx1 = int(rxs.min()), int(rxs.max()) + 1
+            ring_sub = ring[ry0:ry1, rx0:rx1]
+            ref_ring = stats[k][1][ry0:ry1, rx0:rx1].astype(np.float32)
+        else:
+            ring_sub = None
+        if has_m:
+            soft = np.clip(_lp(m, 3), 0, 1)
+            sys_, sxs = np.where(soft > 0)
+            sy0, sy1 = int(sys_.min()), int(sys_.max()) + 1
+            sx0, sx1 = int(sxs.min()), int(sxs.max()) + 1
+            soft_sub = soft[sy0:sy1, sx0:sx1, None]
+            fill_sub = fills[k][sy0:sy1, sx0:sx1]
+            iy0, iy1 = max(0, sy0 - 24), min(H, sy1 + 24)
+            ix0, ix1 = max(0, sx0 - 24), min(W, sx1 + 24)
+            m_inp = m[iy0:iy1, ix0:ix1] * 255
         for i in range(s, e + 1):
             fr = read_frame(src_dir, i)
-            if m.sum() == 0:
+            if not has_m:
                 cv2.imwrite(os.path.join(dst_dir, f"{i:06d}.png"), fr)
                 done_frames += 1
                 show_progress("  Step E", done_frames, total_frames)
                 continue
-            dev = np.abs(fr.astype(np.float32) - stats[k][1].astype(np.float32)).mean(2)
-            if ring.any() and float(dev[ring].mean()) > 4.0:
-                f = cv2.inpaint(fr, m * 255, 4, cv2.INPAINT_TELEA).astype(np.float32)
+            if ring_sub is not None and float(np.abs(fr[ry0:ry1, rx0:rx1].astype(np.float32) - ref_ring).mean(2)[ring_sub].mean()) > 4.0:
+                inp = cv2.inpaint(fr[iy0:iy1, ix0:ix1], m_inp, 4, cv2.INPAINT_TELEA)
+                f_sub = inp[sy0 - iy0:sy1 - iy0, sx0 - ix0:sx1 - ix0].astype(np.float32)
                 dyn_frames += 1
             else:
-                f = fills[k]
-            f = f + np.random.default_rng(i).normal(0, 1.2, f.shape).astype(np.float32)
-            out = fr.astype(np.float32) * (1 - soft) + f * soft
-            cv2.imwrite(os.path.join(dst_dir, f"{i:06d}.png"), np.clip(out, 0, 255).astype(np.uint8))
+                f_sub = fill_sub
+            f_sub = f_sub + np.random.default_rng(i).normal(0, 1.2, f_sub.shape).astype(np.float32)
+            out = fr.copy()
+            fr_sub = fr[sy0:sy1, sx0:sx1].astype(np.float32)
+            out[sy0:sy1, sx0:sx1] = np.clip(fr_sub * (1.0 - soft_sub) + f_sub * soft_sub, 0, 255).astype(np.uint8)
+            cv2.imwrite(os.path.join(dst_dir, f"{i:06d}.png"), out)
             done_frames += 1
             show_progress("  Step E", done_frames, total_frames)
 

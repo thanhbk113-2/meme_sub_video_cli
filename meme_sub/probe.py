@@ -12,6 +12,7 @@ FRAME_BIN = "frames.bgr"
 FRAME_META = "frames.json"
 CACHE_DIRNAME = ".meme_sub_cache"
 _MEMMAP_CACHE: dict[tuple, np.memmap] = {}
+_FRAME_META_CACHE: dict[str, tuple[int, int, dict]] = {}
 
 
 def show_progress(label: str, cur: int, total: int) -> None:
@@ -132,6 +133,10 @@ def extract_frames(video_path: str, frames_dir: str, start_sec: float = 0.0) -> 
             "Giải phóng dung lượng hoặc đặt TEMP/TMP sang ổ còn trống rồi khởi động lại ứng dụng."
         )
     meta_path = os.path.join(frames_dir, FRAME_META)
+    _FRAME_META_CACHE.pop(os.path.abspath(meta_path), None)
+    raw_abs = os.path.abspath(raw)
+    for k in [k for k in _MEMMAP_CACHE if k[0] == raw_abs]:
+        _MEMMAP_CACHE.pop(k, None)
     if os.path.isfile(meta_path):
         os.remove(meta_path)
     try:
@@ -207,12 +212,23 @@ def _frame_memmap(raw: str, meta: dict) -> np.memmap:
     return mm
 
 
+def _load_frame_meta(meta_path: str) -> dict:
+    ap = os.path.abspath(meta_path)
+    st = os.stat(ap)
+    cached = _FRAME_META_CACHE.get(ap)
+    if cached is not None and cached[0] == st.st_size and cached[1] == st.st_mtime_ns:
+        return cached[2]
+    with open(ap, encoding="utf-8") as f:
+        meta = json.load(f)
+    _FRAME_META_CACHE[ap] = (st.st_size, st.st_mtime_ns, meta)
+    return meta
+
+
 def read_frame(frames_dir: str, idx: int) -> np.ndarray:
     raw = os.path.join(frames_dir, FRAME_BIN)
     meta_path = os.path.join(frames_dir, FRAME_META)
     if os.path.isfile(raw) and os.path.isfile(meta_path):
-        with open(meta_path, encoding="utf-8") as f:
-            meta = json.load(f)
+        meta = _load_frame_meta(meta_path)
         if idx < 1 or idx > int(meta["n"]):
             raise FileNotFoundError(f"Missing frame {idx} in {frames_dir}")
         return np.array(_frame_memmap(raw, meta)[idx - 1])

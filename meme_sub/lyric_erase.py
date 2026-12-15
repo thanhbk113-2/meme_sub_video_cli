@@ -226,11 +226,11 @@ def erase_frame_lyrics(
     roi = frame[y0:y1, :]
     ref = clean_ref[y0:y1, :]
     H, W = frame.shape[:2]
-    dx0 = x0 if lyric_box is not None else int(W * 0.34)
-    dx1 = x1 if lyric_box is not None else int(W * 0.66)
-    diff_ref = np.abs(roi.astype(np.float32) - ref.astype(np.float32)).mean(2) > 8.0
-    diff_ref[:, :dx0] = False
-    diff_ref[:, dx1:] = False
+    dx0 = max(0, x0 if lyric_box is not None else int(W * 0.34))
+    dx1 = min(W, x1 if lyric_box is not None else int(W * 0.66))
+    diff_ref = np.zeros(roi.shape[:2], dtype=bool)
+    if dx1 > dx0:
+        diff_ref[:, dx0:dx1] = np.abs(roi[:, dx0:dx1].astype(np.float32) - ref[:, dx0:dx1].astype(np.float32)).mean(2) > 8.0
     if mask.sum() <= 20 and diff_ref.sum() <= 20:
         return frame, False
 

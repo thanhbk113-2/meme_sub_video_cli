@@ -834,3 +834,47 @@ def test_extract_boxes_ignores_window_blinds_and_keeps_adjacent_speakers():
     cv2.putText(dual, "RIGHT BOX", (392, 270), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 0), 7)
     cv2.putText(dual, "RIGHT BOX", (392, 270), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 2)
     assert len(_extract_boxes([dual] * 7, 180, 575, False, 1.0)) == 2
+
+
+def test_read_frame_meta_cache_refreshes_on_rewrite(tmp_path):
+    import json
+    from meme_sub.probe import FRAME_BIN, FRAME_META, read_frame
+
+    fdir = tmp_path / "raw"
+    fdir.mkdir()
+    arr = np.zeros((2, 8, 8, 3), dtype=np.uint8)
+    arr[0, :, :, 0] = 10
+    arr[1, :, :, 0] = 20
+    arr.tofile(str(fdir / FRAME_BIN))
+    meta_p = fdir / FRAME_META
+    meta_p.write_text(json.dumps({"n": 1, "w": 8, "h": 8}), encoding="utf-8")
+    assert int(read_frame(str(fdir), 1)[0, 0, 0]) == 10
+    meta_p.write_text(json.dumps({"n": 2, "w": 8, "h": 8, "pad": 1}), encoding="utf-8")
+    assert int(read_frame(str(fdir), 2)[0, 0, 0]) == 20
+
+
+def test_clean_logo_dir_crops_static_and_dynamic_frames(tmp_path):
+    import cv2
+    from meme_sub.logo_clean import clean_logo_dir, detect_logo_box
+    from meme_sub.probe import read_frame
+
+    src = tmp_path / "src"
+    dst = tmp_path / "dst"
+    src.mkdir()
+    H, W = 180, 320
+    for i in range(1, 7):
+        bg = 80 if i <= 3 else 150
+        im = np.full((H, W, 3), bg, dtype=np.uint8)
+        if i == 2:
+            # Move background near logo ring to exercise dynamic-frame Telea crop
+            im[0:45, 220:320] = 115
+        cv2.putText(im, "BILI", (245, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (240, 240, 240), 2)
+        cv2.imwrite(str(src / f"{i:06d}.png"), im)
+
+    scenes = [(1, 3), (4, 6)]
+    box = detect_logo_box(str(src), scenes) or (235, 0, 319, 30)
+    stats = clean_logo_dir(str(src), str(dst), scenes, box)
+    assert stats["dynamic_frames"] >= 1
+    assert stats["edges_after"] <= stats["edges_before"]
+    out1 = read_frame(str(dst), 1)
+    assert np.array_equal(out1[100:, :100], np.full((80, 100, 3), 80, dtype=np.uint8))

@@ -225,7 +225,7 @@ def apply_1x1_canvas(
         canvas[oy:oy + fh, ox:ox + fw] = fg_rs
         return canvas
 
-    src = clean_bgr.copy() if pad_mode == "blur_clean" else fg_bgr.copy()
+    src = clean_bgr.copy() if pad_mode == "blur_clean" else fg_bgr
     if pad_mode == "blur_clean":
         # Strip original yellow title (including tall banners past 74*s) before blur so top pad has zero yellow bleed.
         tcut = min(H // 2, int(round(74 * s_scale)))
