@@ -20,6 +20,10 @@ def test_build_cli_args_all_six_presets():
     assert build_cli_args({"mode": "skip_a", "ratio": "1x1", "dich": "ignored.srt"}) == ["--skip-a", "--ratio", "1x1"]
     assert build_cli_args({"mode": "only_a", "ratio": "keep", "loinhac": "x.srt", "mp3": "y.mp3", "skip_mp3": True}) == ["--only-a"]
     assert build_cli_args({"mode": "full", "ratio": "keep", "mp3": "y.mp3", "skip_mp3": True}) == ["--skip-mp3"]
+    assert build_cli_args({
+        "mode": "full", "ratio": "keep", "loinhac": "song.srt", "mp3": "bgm.mp3", "skip_lyric": True,
+    }) == ["--mp3", "bgm.mp3", "--skip-lyric"]
+    assert build_cli_args({"mode": "only_a", "ratio": "keep", "skip_lyric": True}) == ["--only-a"]
 
 
 def test_build_cli_args_validation():

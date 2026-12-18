@@ -60,6 +60,7 @@ function collectPayload() {
     loinhac: $("loinhac").value.trim(),
     mp3: $("mp3").value.trim(),
     skip_mp3: $("skip_mp3").checked,
+    skip_lyric: $("skip_lyric").checked,
     out_dir: $("out_dir").value.trim(),
     mode: getMode(),
     ratio: $("ratio").value,
@@ -96,14 +97,17 @@ function buildCliString(d) {
     ["out_dir", "--out-dir"],
   ];
   const skipMp3 = d.skip_mp3 && d.mode !== "only_a";
+  const skipLyric = d.skip_lyric && d.mode !== "only_a";
   for (const [k, flag] of files) {
     if (d.mode === "skip_a" && k === "dich") continue;
     if (d.mode === "only_a" && (k === "loinhac" || k === "mp3")) continue;
+    if (skipLyric && k === "loinhac") continue;
     if (skipMp3 && k === "mp3") continue;
     if (d[k]) args.push(flag, quoteArg(d[k]));
   }
   if (d.mode === "skip_a") args.push("--skip-a");
   if (d.mode === "only_a") args.push("--only-a");
+  if (skipLyric) args.push("--skip-lyric");
   if (skipMp3) args.push("--skip-mp3");
   if (d.ratio === "1x1") {
     args.push("--ratio", "1x1");
@@ -118,7 +122,7 @@ function buildCliString(d) {
   if (d.audio_mode !== "replace") args.push("--audio-mode", d.audio_mode);
   if (d.audio_filter && d.audio_filter !== "none") args.push("--audio-filter", d.audio_filter);
   if (d.box) args.push("--box", d.box);
-  if (d.lyric_box) args.push("--lyric-box", d.lyric_box);
+  if (d.lyric_box && !skipLyric) args.push("--lyric-box", d.lyric_box);
   if (d.labels && d.mode !== "skip_a") args.push("--labels", quoteArg(d.labels));
   if (d.preview_only) args.push("--preview-only");
   if (d.layout_overrides && d.mode !== "skip_a") {
@@ -137,13 +141,20 @@ function syncUi() {
   const pad = $("pad").value;
 
   const skipMp3 = $("skip_mp3").checked;
+  const skipLyric = $("skip_lyric").checked;
   const disabledMp3 = mode === "only_a" || skipMp3;
   $("wrap-dich").classList.toggle("dimmed", mode === "skip_a");
   $("wrap-labels").classList.toggle("dimmed", mode === "skip_a");
   $("labels").disabled = mode === "skip_a";
   $("btn-analyze-bubbles").disabled = mode === "skip_a";
   $("btn-preview-bubbles-bar").disabled = mode === "skip_a" || !videoMeta.width;
-  $("wrap-loinhac").classList.toggle("dimmed", mode === "only_a");
+  $("wrap-loinhac").classList.toggle("dimmed", mode === "only_a" || skipLyric);
+  const lyricRadio = document.querySelector('input[name="box_target"][value="lyric_box"]');
+  if (lyricRadio) {
+    lyricRadio.disabled = skipLyric;
+    if (skipLyric && lyricRadio.checked) document.querySelector('input[name="box_target"][value="box"]').checked = true;
+  }
+  $("lyric_box").disabled = skipLyric;
   $("wrap-mp3").classList.toggle("dimmed", mode === "only_a");
   $("skip_mp3").disabled = mode === "only_a";
   $("mp3").disabled = disabledMp3;

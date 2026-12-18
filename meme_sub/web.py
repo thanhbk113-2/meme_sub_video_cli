@@ -62,6 +62,7 @@ def build_cli_args(data: dict) -> list[str]:
         raise ValueError(f"Invalid mode: {mode}")
 
     skip_mp3 = bool(data.get("skip_mp3")) and mode != "only_a"
+    skip_lyric = bool(data.get("skip_lyric")) and mode != "only_a"
 
     for key, flag in (
         ("video", "--video"),
@@ -74,6 +75,8 @@ def build_cli_args(data: dict) -> list[str]:
             continue
         if mode == "only_a" and key in ("loinhac", "mp3"):
             continue
+        if skip_lyric and key == "loinhac":
+            continue
         if skip_mp3 and key == "mp3":
             continue
         val = (data.get(key) or "").strip()
@@ -84,6 +87,8 @@ def build_cli_args(data: dict) -> list[str]:
         args.append("--skip-a")
     elif mode == "only_a":
         args.append("--only-a")
+    if skip_lyric:
+        args.append("--skip-lyric")
     if skip_mp3:
         args.append("--skip-mp3")
 
@@ -174,19 +179,21 @@ def preflight_inputs(data: dict) -> dict:
         value = (data.get(key) or "").strip()
         return _resolve_path(value, work_dir) if value else None
 
+    skip_lyric = bool(data.get("skip_lyric")) and mode != "only_a"
     args = SimpleNamespace(
         dir=work_dir, video=path_value("video"),
         dich=None if mode == "skip_a" else path_value("dich"),
-        loinhac=None if mode == "only_a" else path_value("loinhac"),
+        loinhac=None if mode == "only_a" or skip_lyric else path_value("loinhac"),
         mp3=None if mode == "only_a" or data.get("skip_mp3") else path_value("mp3"),
         skip_a=mode == "skip_a", only_a=mode == "only_a",
-        skip_mp3=bool(data.get("skip_mp3")),
+        skip_mp3=bool(data.get("skip_mp3")), skip_lyric=skip_lyric,
     )
     inputs = {"dir": work_dir}
     for key, default in (("video", "videodich.mp4"), ("dich", "dich.srt"),
                          ("loinhac", "loinhac.srt"), ("mp3", "nhac.mp3")):
         ignored = (key == "dich" and args.skip_a) or (
-            key in ("loinhac", "mp3") and args.only_a) or (key == "mp3" and args.skip_mp3)
+            key in ("loinhac", "mp3") and args.only_a) or (key == "mp3" and args.skip_mp3) or (
+            key == "loinhac" and args.skip_lyric)
         candidate = getattr(args, key) or os.path.join(work_dir, default)
         required = key == "video" or (key == "dich" and not args.skip_a)
         inputs[key] = None if ignored else candidate if required or getattr(args, key) or os.path.isfile(candidate) else None
@@ -214,7 +221,7 @@ def preflight_inputs(data: dict) -> dict:
         steps.append("Kiểm tra phụ đề (không xuất video)")
     else:
         if not args.only_a:
-            steps.append("Dò logo và lời cũ (xóa nếu tìm thấy)")
+            steps.append("Dò và xóa logo (bỏ qua xóa lời nhạc)" if args.skip_lyric else "Dò logo và lời cũ (xóa nếu tìm thấy)")
         if not args.skip_a:
             steps.append("Chèn thoại và nhãn tên")
         if inputs.get("loinhac"):

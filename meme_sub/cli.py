@@ -73,7 +73,9 @@ def resolve_inputs(args, exit_on_error: bool = True) -> dict:
     if getattr(args, "only_a", False):
         loinhac, mp3 = None, None
     else:
-        loinhac = args.loinhac or (os.path.join(d, "loinhac.srt") if os.path.isfile(os.path.join(d, "loinhac.srt")) else None)
+        loinhac = None if getattr(args, "skip_lyric", False) else (
+            args.loinhac or (os.path.join(d, "loinhac.srt") if os.path.isfile(os.path.join(d, "loinhac.srt")) else None)
+        )
         mp3 = None if getattr(args, "skip_mp3", False) else (
             args.mp3 or (os.path.join(d, "nhac.mp3") if os.path.isfile(os.path.join(d, "nhac.mp3")) else None)
         )
@@ -536,6 +538,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--loinhac", default=None)
     ap.add_argument("--mp3", default=None)
     ap.add_argument("--skip-mp3", action="store_true", help="Skip merging nhac.mp3 / Step B3 background music.")
+    ap.add_argument("--skip-lyric", action="store_true", help="Skip lyric work: no neon lyric overlay (B) and no old-lyric erasing (C).")
     ap.add_argument("--out-dir", default=None)
     mode_grp = ap.add_mutually_exclusive_group()
     mode_grp.add_argument("--skip-a", action="store_true", help="Skip Work A when dich.srt is intentionally omitted.")
@@ -617,9 +620,9 @@ def main(argv: list[str] | None = None) -> None:
 
         # Step C: Detect & erase old lyrics (pink/blue-glow/white)
         lyric_box = tuple(args.lyric_box) if args.lyric_box else None
-        if args.only_a or args.dry_run:
+        if args.only_a or args.dry_run or args.skip_lyric:
             has_old_pink, clean_refs = False, {}
-            reason = "--dry-run" if args.dry_run else "--only-a"
+            reason = "--skip-lyric" if args.skip_lyric else ("--dry-run" if args.dry_run else "--only-a")
             print(f"[3/5] Bước C: bỏ qua ({reason})", flush=True)
         else:
             print("[3/5] Bước C: Kiểm tra & xóa lời cũ...", flush=True)
@@ -645,7 +648,7 @@ def main(argv: list[str] | None = None) -> None:
                             pass
 
         # Lyrics & schedule (Step B / B3)
-        lyrics = parse_lyric_srt(inp["loinhac"]) if inp["loinhac"] else []
+        lyrics = [] if args.skip_lyric else (parse_lyric_srt(inp["loinhac"]) if inp["loinhac"] else [])
         if trim_sec > 0 and lyrics:
             lyrics = shift_cues(lyrics, trim_sec)
         do_b = bool(lyrics)
