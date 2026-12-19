@@ -249,8 +249,11 @@ def _extract_boxes(
     for im in imgs:
         sub = im[ymin:ymax, :]
         B, G, R = sub[:, :, 0].astype(np.int16), sub[:, :, 1].astype(np.int16), sub[:, :, 2].astype(np.int16)
-        # Compression lifts black outlines into gray on both subtitles and labels.
-        dark = (B < 65) & (G < 65) & (R < 65)
+        # Compression lifts black outlines into gray; dimmed/pulsing frames pull white text down to ~180..229.
+        p99 = float(np.percentile(sub.min(axis=2), 99))
+        dimmed = (not is_yellow) and (160.0 <= p99 < 230.0)
+        d_thr = 85 if dimmed else 65
+        dark = (B < d_thr) & (G < d_thr) & (R < d_thr)
         near_dark = cv2.dilate(dark.astype(np.uint8), k_dark) > 0
         if is_yellow:
             # Reject orange costume trim that otherwise forms nested false label boxes.
@@ -258,7 +261,8 @@ def _extract_boxes(
             if allow_red:
                 color = color | ((R > 165) & (G < 95) & (B < 95))
         else:
-            color = (R > 220) & (G > 220) & (B > 220)
+            w_thr = 180 if dimmed else 220
+            color = (R > w_thr) & (G > w_thr) & (B > w_thr)
         ms.append(color & near_dark)
 
     dx = max(4, int(round(16 * s_scale))) if is_yellow else max(8, int(round(14 * s_scale)))
@@ -308,9 +312,10 @@ def _extract_boxes(
         if not is_yellow:
             # Join spaced punctuation and detached glyphs without merging two separate speaker boxes.
             wide_gap = max(2, int(round(8 * s_scale)))
-            frag_gap = max(6, int(round(22 * s_scale)))
-            comma_gap = max(10, int(round(35 * s_scale)))
-            frag_w = max(20, int(round(44 * s_scale)))
+            same_line_gap = max(6, int(round(22 * s_scale)))
+            frag_gap = max(6, int(round(28 * s_scale)))
+            comma_gap = max(10, int(round(56 * s_scale)))
+            frag_w = max(20, int(round(64 * s_scale)))
             merged = []
             for box in sorted(out):
                 x0, y0, x1, y1 = box
@@ -322,6 +327,7 @@ def _extract_boxes(
                     is_frag = bw <= frag_w or (a1 - a0) <= frag_w
                     if (
                         (gap_x <= wide_gap and overlap_y >= 0.5 * min_bh)
+                        or (gap_x <= same_line_gap and overlap_y >= 0.75 * min_bh)
                         or (is_frag and gap_x <= frag_gap and overlap_y >= 0.5 * min_bh)
                         or (
                             gap_x <= comma_gap and overlap_y >= 0.75 * min_bh
@@ -358,7 +364,7 @@ def _extract_boxes(
     # Keep dialogue when animation obscures a minority of the sampled frames.
     stable = ms[0] if len(ms) == 1 else (np.mean(ms, axis=0) > (0.75 if is_yellow else 0.6))
     out = _from_mask(stable)
-    if len(imgs) >= 3:
+    if len(imgs) >= 2:
         # Recover sliding or shaking boxes present in >60% of sampled frames.
         tracks: list[list[tuple[int, int, int, int]]] = []
         max_shift = max(24, int(round(80 * s_scale)))
@@ -432,7 +438,7 @@ def detect_subsegment_boxes(frames_dir: str, s: int, e: int, H: int) -> tuple[li
     lo, hi = s + pad_f, e - pad_f
     ids = np.linspace(lo, hi, min(7, hi - lo + 1)).astype(int)
     imgs = [read_frame(frames_dir, int(i)) for i in ids]
-    dialogs = _extract_boxes(imgs, int(180 * s_scale), int(575 * s_scale), is_yellow=False, s_scale=s_scale)
+    dialogs = _extract_boxes(imgs, int(158 * s_scale), int(575 * s_scale), is_yellow=False, s_scale=s_scale)
     min_w = int(20 * s_scale)
     raw_labels = _merge_yellow_fragments(
         _extract_boxes(imgs, int(160 * s_scale), int(715 * s_scale), is_yellow=True, s_scale=s_scale, min_yellow_aspect=0.5),

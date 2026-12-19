@@ -229,6 +229,7 @@ def verify_layout(
     s_scale: float,
     skip_title: bool = False,
     skip_bubbles: set[tuple[int, int]] | None = None,
+    check_lyric_floor: bool = True,
 ) -> None:
     req_pad = max(3, int(round(6 * s_scale)))
     title_edge = max(2, int(round(4 * s_scale)))
@@ -255,7 +256,8 @@ def verify_layout(
             _assert_box_bounds(box, orig, req_pad, edge, W, H, f"Frames {s}-{e} '{text}'")
             if kind == "dialog":
                 assert len(text.split("\n")) <= 3, f"Frames {s}-{e} '{text}' exceeds 3 lines"
-                assert by0 >= lyric_floor, f"Frames {s}-{e} '{text}' encroaches lyric band y<{lyric_floor}"
+                if check_lyric_floor:
+                    assert by0 >= lyric_floor, f"Frames {s}-{e} '{text}' encroaches lyric band y<{lyric_floor}"
         for i in range(len(boxes)):
             for j in range(i + 1, len(boxes)):
                 if overridden[i] or overridden[j]:

@@ -774,6 +774,7 @@ def main(argv: list[str] | None = None) -> None:
                 verify_layout(
                     title_orig, title_box, seg_layouts, W, H, s_scale,
                     skip_title=skip_title, skip_bubbles=skip_bubbles,
+                    check_lyric_floor=not args.skip_lyric,
                 )
             except AssertionError as exc:
                 import re as _re
